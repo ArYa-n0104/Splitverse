@@ -1,0 +1,56 @@
+# The "lite" profile: one small server with 512 MB of memory (Render's free web service) and a free
+# Postgres that goes to sleep when nobody uses it (Neon's free plan). Turn it on with SPRING_PROFILES_ACTIVE=lite.
+# Every value can still be changed with the environment variable named in application.yml.
+spring:
+  datasource:
+    hikari:
+      # Few connections, and none kept open while idle, so the free database can go to sleep
+      # between real visits instead of using up its monthly compute hours.
+      maximum-pool-size: ${DB_POOL_SIZE:4}
+      minimum-idle: 0
+      idle-timeout: 20000
+      max-lifetime: 300000
+      keepalive-time: 0
+      # A sleeping Neon database takes a moment to wake up.
+      connection-timeout: 20000
+  session:
+    jdbc:
+      # Expired sign-ins are cleared once a day, not every 10 minutes, so the database can sleep.
+      cleanup-cron: ${SESSION_CLEANUP_CRON:0 30 3 * * *}
+  main:
+    banner-mode: off
+  jmx:
+    enabled: false
+
+server:
+  # Render's proxy terminates HTTPS and adds X-Forwarded-For; Tomcat takes the client address from it
+  # only when the request came from the proxy's private network, so it can't be faked.
+  forward-headers-strategy: ${FORWARD_HEADERS:native}
+  tomcat:
+    threads:
+      max: 24
+      min-spare: 2
+    accept-count: 50
+
+splitmint:
+  # Render gives every web service its own https address in RENDER_EXTERNAL_URL.
+  base-url: ${APP_BASE_URL:${RENDER_EXTERNAL_URL:http://localhost:8080}}
+  secure-cookies: ${SECURE_COOKIES:true}
+  # Without email settings, sign-up and reset links are written to the server log for the owner.
+  mail-enabled: ${MAIL_ENABLED:false}
+  mail-log: ${MAIL_LOG:true}
+  recurring-cron: ${RECURRING_CRON:0 5 0 * * *}
+  receipts:
+    storage: ${RECEIPT_STORAGE:database}
+    max-total-mb: ${RECEIPTS_MAX_TOTAL_MB:300}
+    max-image-side: ${RECEIPT_MAX_SIDE:1600}
+  ocr:
+    # Render's free server has a tenth of a CPU, so reading a receipt is slow; allow for it.
+    timeout-seconds: ${OCR_TIMEOUT_SECONDS:90}
+
+logging:
+  level:
+    root: WARN
+    app.splitmint: INFO
+    org.springframework.boot.web.embedded: INFO
+    org.springframework.boot.StartupInfoLogger: INFO

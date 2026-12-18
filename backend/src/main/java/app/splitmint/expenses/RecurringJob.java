@@ -33,7 +33,7 @@ public class RecurringJob {
     @EventListener(ApplicationReadyEvent.class)
     public void onStartup() { runDue(LocalDate.now()); }
 
-    @Scheduled(cron = "0 5 * * * *")
+    @Scheduled(cron = "${splitmint.recurring-cron:0 5 * * * *}")
     public void hourly() { runDue(LocalDate.now()); }
 
     public int runDue(LocalDate today) {

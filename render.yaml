@@ -1,0 +1,35 @@
+# Render Blueprint for Splitmint on Render's free plan (no card needed for the free web service).
+# The database is a free Neon Postgres, because Render's own free Postgres is deleted after 30 days.
+# Step by step: DEPLOY-RENDER.md
+services:
+  - type: web
+    name: splitmint
+    runtime: docker
+    plan: free
+    region: singapore            # closest Render region to India; it can't be changed later
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /actuator/health/liveness
+    autoDeployTrigger: checksPass   # deploy a new push only after GitHub's checks pass
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: lite
+      # Sized for 512 MB: small heap, one garbage-collector thread, quick compiler only.
+      - key: JAVA_OPTS
+        value: "-XX:+UseSerialGC -Xmx200m -Xss512k -XX:MaxMetaspaceSize=160m -XX:ReservedCodeCacheSize=40m -XX:MaxDirectMemorySize=32m -XX:TieredStopAtLevel=1 -XX:+ExitOnOutOfMemoryError"
+      # Paste Neon's connection string (postgresql://...) when Render asks.
+      - key: DATABASE_URL
+        sync: false
+      # Encrypts two-step sign-in secrets; Render makes a random 32-byte key once.
+      - key: APP_ENCRYPTION_KEY
+        generateValue: true
+      # Email is off until you add Brevo (see DEPLOY-RENDER.md); until then sign-up links appear in the Logs tab.
+      - key: MAIL_ENABLED
+        value: "false"
+      - key: MAIL_HOST
+        value: smtp-relay.brevo.com
+      - key: MAIL_PORT
+        value: "2525"           # Render's free plan blocks the usual mail ports 25, 465 and 587
+      - key: MAIL_SMTP_AUTH
+        value: "true"
+      - key: MAIL_STARTTLS
+        value: "true"

@@ -45,7 +45,7 @@ public class SecurityConfig {
             .authorizeHttpRequests(a -> a
                 // The live stream's later async dispatches reuse the request that was already checked.
                 .dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ASYNC).permitAll()
-                .requestMatchers("/api/auth/**", "/api/meta/**", "/actuator/health").permitAll()
+                .requestMatchers("/api/auth/**", "/api/meta/**", "/actuator/health", "/actuator/health/liveness").permitAll()
                 .requestMatchers("/api/**", "/actuator/**").authenticated()
                 .anyRequest().permitAll())
             .exceptionHandling(e -> e

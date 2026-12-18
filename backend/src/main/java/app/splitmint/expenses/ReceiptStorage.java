@@ -28,9 +28,15 @@ public class ReceiptStorage {
     private static final int MAX_PIXELS_SIDE = 8000;
     private static final Logger log = LoggerFactory.getLogger(ReceiptStorage.class);
     private final BlobStore blobs;
+    private final int maxImageSide;
 
-    public ReceiptStorage(BlobStore blobs) {
+    public ReceiptStorage(BlobStore blobs) { this(blobs, 0); }
+
+    /** @param maxImageSide when above 0, larger photos are scaled down to this many pixels on the long side (saves space on small free databases) */
+    @org.springframework.beans.factory.annotation.Autowired
+    public ReceiptStorage(BlobStore blobs, @org.springframework.beans.factory.annotation.Value("${splitmint.receipts.max-image-side:0}") int maxImageSide) {
         this.blobs = blobs;
+        this.maxImageSide = maxImageSide;
     }
 
     public record Stored(String storageKey, String contentType, long size, String sha256) {}
@@ -40,10 +46,13 @@ public class ReceiptStorage {
         if (data.length > MAX_BYTES) throw new ApiException(HttpStatus.CONTENT_TOO_LARGE, "file_too_large", "Files can be at most 5 MB");
         String type = FileSniffer.detect(data).orElseThrow(() ->
                 new ApiException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "unsupported_file", "Upload a JPEG, PNG or PDF"));
-        byte[] clean = type.startsWith("image/") ? reencode(data, type.equals("image/png") ? "png" : "jpg") : data;
+        byte[] clean = type.startsWith("image/") ? reencode(data, type.equals("image/png") ? "png" : "jpg", maxImageSide) : data;
         String key = UUID.randomUUID().toString();
         try {
             blobs.put(key, clean, type);
+        } catch (app.splitmint.storage.DbBlobStore.StorageFullException e) {
+            throw new ApiException(HttpStatus.INSUFFICIENT_STORAGE, "storage_full",
+                    "Receipt space on this server is full. You can still add expenses without a receipt.");
         } catch (IOException e) {
             throw new IllegalStateException("could not store receipt", e);
         }
@@ -88,9 +97,10 @@ public class ReceiptStorage {
         }
     }
 
-    private static byte[] reencode(byte[] data, String format) {
+    private static byte[] reencode(byte[] data, String format, int maxSide) {
         BufferedImage img = decodeImage(data);
         try {
+            if (maxSide > 0 && Math.max(img.getWidth(), img.getHeight()) > maxSide) img = shrink(img, maxSide);
             if ("jpg".equals(format) && img.getColorModel().hasAlpha()) {
                 BufferedImage rgb = new BufferedImage(img.getWidth(), img.getHeight(), BufferedImage.TYPE_INT_RGB);
                 rgb.getGraphics().drawImage(img, 0, 0, null);
@@ -103,6 +113,19 @@ public class ReceiptStorage {
             if (e instanceof ApiException a) throw a;
             throw badImage();
         }
+    }
+
+    private static BufferedImage shrink(BufferedImage src, int maxSide) {
+        double scale = (double) maxSide / Math.max(src.getWidth(), src.getHeight());
+        int w = Math.max(1, (int) Math.round(src.getWidth() * scale)), h = Math.max(1, (int) Math.round(src.getHeight() * scale));
+        int type = src.getColorModel().hasAlpha() ? BufferedImage.TYPE_INT_ARGB : BufferedImage.TYPE_INT_RGB;
+        BufferedImage out = new BufferedImage(w, h, type);
+        java.awt.Graphics2D g = out.createGraphics();
+        g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        g.setRenderingHint(java.awt.RenderingHints.KEY_RENDERING, java.awt.RenderingHints.VALUE_RENDER_QUALITY);
+        g.drawImage(src, 0, 0, w, h, null);
+        g.dispose();
+        return out;
     }
 
     private static ApiException badImage() {

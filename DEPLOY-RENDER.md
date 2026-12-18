@@ -1,0 +1,129 @@
+# Put Splitmint online for free on Render, with no card
+
+This guide puts Splitmint on the internet at an address like `https://splitmint-abcd.onrender.com`, for ₹0 a month and without a credit or debit card. It takes about 30 minutes, most of it waiting for the first build.
+
+You use two free services:
+
+| Service | What it does | Free allowance |
+|---|---|---|
+| [Render](https://render.com) | Runs the Splitmint server | 512 MB memory, a tenth of a CPU, 750 hours a month |
+| [Neon](https://neon.com) | Keeps the data (accounts, tables, expenses, receipts) | 1 GB of storage, 100 compute hours a month |
+
+Render's own free database is deleted 30 days after you create it, so Splitmint keeps its data in Neon, which has no such deadline.
+
+You need a GitHub account with the Splitwise repository in it. Nothing else is installed on your computer.
+
+## What to expect from free hosting
+
+- **The first visit after a quiet spell is slow.** Render puts a free site to sleep after 15 minutes without visitors. The next visit wakes it, which takes about a minute. The section *Keeping it awake* covers how to avoid this and what it risks.
+- **The database also sleeps** after 5 quiet minutes and wakes in under a second, so you won't notice it. Splitmint is built to leave it asleep when nobody is using the site, which keeps you well inside Neon's 100 hours.
+- **Receipts are stored in the database**, shrunk to 1600 pixels on the long side. Splitmint stops taking new receipt photos at 300 MB, so the rest of your data always has room. Expenses keep working without a receipt.
+- **Email is off at first.** Sign-up links are written to Render's log, where you can copy them. Adding a free Brevo account turns real email on (step 4).
+
+## Step 1: Make the database on Neon
+
+1. Go to [neon.com](https://neon.com) and choose **Sign up**. Signing up with GitHub is the quickest. Neon's free plan doesn't ask for a card.
+2. Create a project. Name it `splitmint`, and pick the region **AWS Asia Pacific (Singapore)**, which is closest to Render's Singapore servers. Any recent Postgres version works.
+3. Open **Connect** (or **Connection details**) on the project dashboard. Turn **Connection pooling** off, so the address doesn't contain `-pooler`. Splitmint works either way, but the direct address is simpler.
+4. Copy the connection string. It looks like this:
+
+   ```
+   postgresql://neondb_owner:npg_XXXXXXXX@ep-something-123456.ap-southeast-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require
+   ```
+
+   Keep it private. It contains the database password.
+
+5. Optional, to make the free hours go furthest: in the project's **Compute** settings, set the compute size to the smallest one (0.25).
+
+## Step 2: Create the site on Render
+
+1. Go to [render.com](https://render.com) and choose **Get Started**, then sign up with GitHub. A free web service doesn't need a card.
+2. When Render asks for access to your repositories, allow access to **aayushi-29/Splitwise**.
+3. In the Render dashboard choose **New**, then **Blueprint**. Pick the Splitwise repository. Render reads the `render.yaml` file in it and shows one web service named `splitmint`, on the **Free** plan, in **Singapore**.
+4. Render asks for a value for **DATABASE_URL**. Paste the Neon connection string from step 1.
+5. Choose **Apply** (or **Deploy Blueprint**). Render now builds the app. The first build takes about 10 to 15 minutes. You can watch it in the service's **Events** and **Logs** tabs.
+6. When the log shows `Started SplitmintApplication`, open the address at the top of the service page, like `https://splitmint-abcd.onrender.com`. You should see the Splitmint sign-in page.
+
+Render made a random encryption key (`APP_ENCRYPTION_KEY`) for you during setup. Don't change or delete it later, or people who turned on two-step sign-in will have to set it up again.
+
+## Step 3: Make your account
+
+1. On your new site, choose **Sign up** and fill in your name, email and a password.
+2. In Render, open the service's **Logs** tab and search for `verify-email`. You'll see the email Splitmint would have sent, with a link like `https://splitmint-abcd.onrender.com/verify-email?token=...`.
+3. Open that link in your browser. Your account is confirmed and you can sign in.
+
+Until email is on, do the same for each friend who signs up, and send them their link yourself. The links are only in your Render log, which only you can see.
+
+## Step 4 (optional): Turn on email with Brevo
+
+Brevo's free plan sends up to 300 emails a day without a card. With it, sign-up links, password resets and reminders reach people directly.
+
+1. Sign up at [brevo.com](https://www.brevo.com).
+2. Add and confirm a **sender**: the email address Splitmint's emails will come from, such as your own Gmail address. Brevo sends a confirmation link to it.
+3. Open **SMTP & API**, then the **SMTP** tab. Note the **Login** (an address ending in `@smtp-brevo.com`) and create an **SMTP key**.
+4. In Render, open your service, then **Environment**, and set:
+
+   | Key | Value |
+   |---|---|
+   | `MAIL_ENABLED` | `true` |
+   | `MAIL_USER` | the Brevo SMTP login |
+   | `MAIL_PASSWORD` | the Brevo SMTP key |
+   | `MAIL_FROM` | `Splitmint <the sender address you confirmed>` |
+
+   `MAIL_HOST` and `MAIL_PORT` are already filled in. The port is 2525 because Render's free plan blocks the usual mail ports.
+
+5. Choose **Save, rebuild and deploy**. After it restarts, sign up with a second email address to check that the email arrives. If it doesn't, check Brevo's **Transactional > Logs** page and the Render log.
+
+## Keeping it awake (optional, read this first)
+
+Without anything extra, your site sleeps after 15 quiet minutes and the next visitor waits about a minute. Visiting the site every 10 minutes stops that. One site running all month uses about 744 of Render's 750 free hours, so keep only one free web service in your Render account if you do this.
+
+**The risk:** Render's free plan is meant for trying things out, and Render staff have said in their community forum that keeping a free service awake on purpose goes against the spirit of the free plan. Render's [acceptable use policy](https://render.com/acceptable-use) lets it act against attempts to get around usage limits, and its terms let it suspend a service. Nothing in Render's free plan page forbids regular visits, and many people do this, but Render could suspend your site for it. Your data is in Neon, so it would survive, but the site would be offline until you moved it. The choice is yours. Leaving it off is the safe option, and the site still works with a slow first visit.
+
+**To turn it on with GitHub (already set up in the repository):**
+
+1. On GitHub, open the Splitwise repository, then **Settings**, **Secrets and variables**, **Actions**, and the **Variables** tab.
+2. Choose **New repository variable**. Name: `SPLITMINT_URL`. Value: your Render address, like `https://splitmint-abcd.onrender.com`.
+3. Open the **Actions** tab, choose **keep-alive**, then **Run workflow** once to check it. It should finish with a green tick.
+
+From then on GitHub visits the site every 10 minutes. Two things to know about GitHub's timer:
+
+- GitHub sometimes runs scheduled jobs late when it is busy, so the site may still fall asleep now and then.
+- GitHub switches off scheduled jobs in a repository that has had no commits for 60 days, and emails you. Choose **Enable workflow** on the keep-alive page, or push any change, to turn it back on.
+
+To turn it off, delete the `SPLITMINT_URL` variable.
+
+**A backup timer (optional):** a free website monitor can visit too, so a late GitHub run doesn't matter. Two that have free plans without a card are [UptimeRobot](https://uptimerobot.com) (checks every 5 minutes) and [cron-job.org](https://cron-job.org). Create an HTTP check for `https://your-address.onrender.com/actuator/health/liveness`. This address answers without touching the database, so the database still sleeps between real visits. Check each service's own terms before you rely on it.
+
+## Updating the site
+
+Each push to the `main` branch on GitHub is deployed by itself once GitHub's checks pass (the `autoDeployTrigger: checksPass` line in `render.yaml`). Your data stays in Neon through every update.
+
+## Keeping a copy of your data
+
+Open each table in Splitmint and use **Export CSV** now and then.
+
+## If something goes wrong
+
+| What you see | What to do |
+|---|---|
+| The build fails | Open **Events**, then the failed deploy, and read the last lines of the build log. Choose **Manual Deploy > Deploy latest commit** to try again. |
+| `DATABASE_URL must start with postgresql://` in the log | Paste the whole Neon connection string into `DATABASE_URL` in **Environment**, including `postgresql://` at the start. |
+| `password authentication failed` or `Connection refused` in the log | Copy the connection string from Neon again. If you reset the database password in Neon, the old string stops working. |
+| The first visit is slow or shows a Render loading page | That's the free plan waking the site. Wait about a minute. |
+| `Out of memory` or `exited with status 137` | Open a GitHub issue with the log lines; the memory settings are the `JAVA_OPTS` line in `render.yaml`. |
+| "Receipt space on this server is full" | The 300 MB receipt space is used up. Raise `RECEIPTS_MAX_TOTAL_MB` in **Environment** if Neon's usage page shows room (the free plan has 1 GB), or delete old expenses' receipts. |
+| Neon says the compute-hour limit was reached | The database pauses until next month. Check that no other app uses the same Neon project, and that nothing else (like a monitor) visits pages other than `/actuator/health/liveness`. |
+
+## What's switched on in the light setup
+
+`render.yaml` turns on the `lite` profile (`SPRING_PROFILES_ACTIVE=lite`). Compared with the full setup in [DEPLOY.md](DEPLOY.md):
+
+- The server's memory is capped to fit 512 MB; in testing it peaked at about 215 to 340 MB, including a receipt scan.
+- No Redis. Rate limits and live updates run inside the one server, which is all a single free server needs.
+- Receipts live in Postgres instead of a separate file store.
+- The database connection pool keeps no idle connections, and expired sign-ins are cleared once a day, so the database can sleep.
+- Repeating expenses are added once a day (00:05 UTC) and each time the server starts.
+- Receipt scanning stays on, with a longer time limit for the slow free CPU. Set `OCR_ENABLED=false` to switch it off.
+
+Every setting can be changed in Render's **Environment** tab using the names in the README's configuration table.

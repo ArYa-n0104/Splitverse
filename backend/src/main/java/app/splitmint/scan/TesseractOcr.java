@@ -26,14 +26,23 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class TesseractOcr {
-    static final int TIMEOUT_SECONDS = 20, MAX_OUTPUT = 64 * 1024, TARGET_LONG_SIDE = 2000;
+    static final int MAX_OUTPUT = 64 * 1024, TARGET_LONG_SIDE = 2000;
     private static final Logger log = LoggerFactory.getLogger(TesseractOcr.class);
     private final String binary;
     private final boolean available;
+    private final int timeoutSeconds;
 
-    public TesseractOcr(@Value("${splitmint.ocr.tesseract-path:tesseract}") String binary) {
+    public TesseractOcr(@Value("${splitmint.ocr.tesseract-path:tesseract}") String binary) { this(binary, true, 20); }
+
+    /** @param enabled false switches scanning off (OCR_ENABLED=false); @param timeoutSeconds longer on slow shared CPUs */
+    @org.springframework.beans.factory.annotation.Autowired
+    public TesseractOcr(@Value("${splitmint.ocr.tesseract-path:tesseract}") String binary,
+                        @Value("${splitmint.ocr.enabled:true}") boolean enabled,
+                        @Value("${splitmint.ocr.timeout-seconds:20}") int timeoutSeconds) {
         this.binary = binary;
-        this.available = probe(binary);
+        this.timeoutSeconds = timeoutSeconds;
+        this.available = enabled && probe(binary);
+        if (!enabled) { log.info("Receipt scanning is switched off (OCR_ENABLED=false)"); return; }
         if (!available) log.warn("Tesseract not found at '{}': receipt scanning is switched off", binary);
     }
 
@@ -51,7 +60,7 @@ public class TesseractOcr {
             Process p = pb.start();
             try (InputStream out = p.getInputStream()) {
                 byte[] text = readCapped(out);
-                if (!p.waitFor(TIMEOUT_SECONDS, TimeUnit.SECONDS)) throw new IOException("OCR timed out");
+                if (!p.waitFor(timeoutSeconds, TimeUnit.SECONDS)) throw new IOException("OCR timed out");
                 if (p.exitValue() != 0) throw new IOException("OCR failed with exit code " + p.exitValue());
                 return new String(text, StandardCharsets.UTF_8);
             } finally {

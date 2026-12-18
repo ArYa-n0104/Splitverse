@@ -13,7 +13,7 @@ spring:
     timeout: ${SESSION_TIMEOUT:3d}
     jdbc:
       initialize-schema: never
-      cleanup-cron: "0 */10 * * * *"
+      cleanup-cron: ${SESSION_CLEANUP_CRON:0 */10 * * * *}
   servlet:
     multipart:
       max-file-size: 5MB
@@ -53,6 +53,9 @@ management:
   endpoint:
     health:
       show-details: never
+      # /actuator/health/liveness answers without touching the database (for keep-alive pings).
+      probes:
+        enabled: true
   # Mail being down should not take the app out of the load balancer; sends are retried by the user.
   health:
     mail:
@@ -82,6 +85,16 @@ splitmint:
     create-bucket: ${S3_CREATE_BUCKET:false}
   ocr:
     tesseract-path: ${TESSERACT_PATH:tesseract}
+    enabled: ${OCR_ENABLED:true}
+    timeout-seconds: ${OCR_TIMEOUT_SECONDS:20}
+  receipts:
+    # auto: S3 when S3_BUCKET is set, otherwise UPLOAD_DIR. database: inside Postgres (free hosts without a lasting disk).
+    storage: ${RECEIPT_STORAGE:auto}
+    max-total-mb: ${RECEIPTS_MAX_TOTAL_MB:300}
+    # 0 keeps photos at their own size; a number scales larger ones down to that many pixels on the long side.
+    max-image-side: ${RECEIPT_MAX_SIDE:0}
+  # When repeating expenses are added (Spring cron: second minute hour day month weekday).
+  recurring-cron: ${RECURRING_CRON:0 5 * * * *}
 
 logging:
   level:

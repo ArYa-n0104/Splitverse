@@ -1,0 +1,24 @@
+# Optional: visits the Render site every 10 minutes so Render's free plan doesn't put it to sleep
+# (it sleeps after 15 minutes with no visitors, and the next visit then waits about a minute).
+# Off until you add a repository variable SPLITMINT_URL (Settings > Secrets and variables > Actions >
+# Variables), for example https://splitmint-abcd.onrender.com. Delete the variable to turn it off again.
+# Read "Keeping it awake" in DEPLOY-RENDER.md first: Render discourages this on free services.
+# The address it visits answers without touching the database, so Neon's free database can still sleep.
+name: keep-alive
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+permissions: {}
+jobs:
+  ping:
+    if: ${{ vars.SPLITMINT_URL != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Visit the site
+        env:
+          SPLITMINT_URL: ${{ vars.SPLITMINT_URL }}
+        run: |
+          case "$SPLITMINT_URL" in https://*) ;; *) echo "SPLITMINT_URL must start with https://"; exit 1;; esac
+          curl -fsS --retry 3 --retry-delay 20 --retry-all-errors --max-time 150 "${SPLITMINT_URL%/}/actuator/health/liveness"

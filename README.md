@@ -2,7 +2,7 @@
 
 **Split costs with the people you share life with, and keep the maths honest.**
 
-**No daily limits, no waiting timers, no ads, no paid tier.** Add as many expenses as you like, scan as many bills as you like, and every feature on this page is in the free app. It runs on one small server you control, and the [deploy guide](DEPLOY.md) puts it on Oracle Cloud's Always Free tier for nothing.
+**No daily limits, no waiting timers, no ads, no paid tier.** Add as many expenses as you like, scan as many bills as you like, and every feature on this page is in the free app. It runs on one small server you control. [DEPLOY-RENDER.md](DEPLOY-RENDER.md) puts it online on Render's and Neon's free plans with no card, and [DEPLOY.md](DEPLOY.md) on Oracle Cloud's Always Free tier.
 
 Splitmint is a web app for shared expenses: flatmates, trips, couples and friends. You add what you paid, choose how to split it, and Splitmint keeps running balances and works out the fewest payments to settle up.
 
@@ -76,7 +76,7 @@ Added in round four:
 | UPI ID | Changing or removing it needs your password (so someone at an unlocked laptop can't redirect payments to themselves), is written to the audit log, and emails you. Only people you share a table with, or have split with directly, can get a payment link for you; anyone else gets 404. The app shows the payee's name next to the QR code and tells payers to check that name in their UPI app. |
 | Reminders | The text is fixed, so the feature can't be used to send arbitrary messages from Splitmint's address. Only to someone who actually owes you, once per 24 hours per person, 20 a day in total. Recipients can turn the emails off. |
 | Live updates | The stream only says "something changed in table X"; the browser then fetches through the normal, permission-checked API. A stream is tied to the session that opened it, so signing a device out also ends its live feed. At most 5 streams per person. |
-| Bill scanning | The photo is re-decoded and re-encoded by Java before Tesseract sees it, so the OCR engine never parses the original bytes. Tesseract runs as a separate process with no shell, in a private temp folder, with a 20 second timeout, an output cap, at most 2 at a time per server and 15 scans per person per 10 minutes. Nothing from a scan is stored unless you save the expense. |
+| Bill scanning | The photo is re-decoded and re-encoded by Java before Tesseract sees it, so the OCR engine never parses the original bytes. Tesseract runs as a separate process with no shell, in a private temp folder, with a 20 second timeout (90 on the `lite` profile), an output cap, at most 2 at a time per server and 15 scans per person per 10 minutes. Nothing from a scan is stored unless you save the expense. |
 | Uploads | Max 5 MB. The type is decided by **magic bytes**, not the filename or browser. SVG and HTML are refused. Image size is checked before decoding (no decompression bombs). Files are stored under random names in a private bucket (or folder) that is never public, and served only through the app, after the same permission check as the expense, with `nosniff`, a sandboxing CSP and download disposition for PDFs. |
 | CSV export | Cells starting with `=`, `+`, `-`, `@`, tab or CR are neutralised, so a spreadsheet can't run a formula from an expense name. |
 | Headers | Strict CSP (`script-src 'self'`, no inline scripts, `frame-ancestors 'none'`), HSTS, `Referrer-Policy: no-referrer`, `Permissions-Policy`, `X-Content-Type-Options`. |
@@ -194,6 +194,10 @@ python3 scripts/seed_demo.py http://localhost:8080 /path/to/app.log
 
 It prints a sign-in for "Meera" with two tables of sample expenses.
 
+### On Render's free plan, with no card
+
+[`DEPLOY-RENDER.md`](DEPLOY-RENDER.md) is a beginner's guide that needs no credit or debit card: the app runs on Render's free web service from the `render.yaml` blueprint, and the data lives in a free Neon Postgres (Render's own free database is deleted after 30 days). It uses the `lite` profile, built for 512 MB of memory and a tenth of a CPU: receipts are kept in Postgres and shrunk, there's no Redis, and the database is left alone between visits so Neon's free database can sleep. An optional GitHub Actions job (`.github/workflows/keep-alive.yml`) keeps the site from sleeping; the guide explains why Render discourages that before you turn it on.
+
 ### On a free Oracle Cloud server
 
 [`DEPLOY.md`](DEPLOY.md) is a step-by-step guide for beginners: create an Always Free Ampere (arm64) VM, open ports 80 and 443, run `deploy/setup.sh`, and get HTTPS from Let's Encrypt automatically through Caddy, with a free DuckDNS address. The database, cache and file store are never reachable from the internet, and a daily backup of the database and receipts is kept on the server.
@@ -205,12 +209,18 @@ All set by environment variable (see `.env.example` and `backend/src/main/resour
 | Variable | Meaning |
 |---|---|
 | `DB_URL`, `DB_USER`, `DB_PASSWORD` | Postgres connection |
+| `DATABASE_URL` | A `postgresql://user:password@host/db` connection string, as Neon and Render give it. Used when `DB_URL` is empty. |
+| `SPRING_PROFILES_ACTIVE` | `lite` for one small free server (see `application-lite.yml`) |
 | `APP_ENCRYPTION_KEY` | 32 random bytes, base64. Encrypts 2FA secrets. Required unless `DEV_MODE=true`. |
 | `APP_BASE_URL` | Used in email links |
 | `MAIL_HOST`, `MAIL_PORT`, `MAIL_USER`, `MAIL_PASSWORD`, `MAIL_FROM` | SMTP |
 | `SECURE_COOKIES` | `true` behind HTTPS (adds `Secure` and the `__Host-` prefix) |
 | `FORWARD_HEADERS` | `native` behind a reverse proxy, so the real client IP is used for rate limits and the audit log |
 | `UPLOAD_DIR` | Where receipts are stored when no S3 bucket is set |
+| `RECEIPT_STORAGE` | `auto` (S3 if `S3_BUCKET` is set, else `UPLOAD_DIR`), `file`, `s3` or `database` (inside Postgres; the `lite` default) |
+| `RECEIPTS_MAX_TOTAL_MB`, `RECEIPT_MAX_SIDE` | With database storage: total space for receipts (default 300), and the longest side photos are shrunk to (0 keeps them as they are; `lite` uses 1600) |
+| `OCR_ENABLED`, `OCR_TIMEOUT_SECONDS` | Switch bill scanning off, or give slow CPUs longer (default 20 s; `lite` uses 90 s) |
+| `RECURRING_CRON`, `SESSION_CLEANUP_CRON` | When repeating expenses are added and expired sign-ins cleared (Spring cron format) |
 | `REDIS_URL` | For example `redis://cache:6379`. Shares rate limits and live updates across servers. Leave empty for one server. |
 | `S3_BUCKET`, `S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` | Store receipts in S3 or any S3-compatible service. Leave `S3_BUCKET` empty to use `UPLOAD_DIR`. |
 | `S3_PATH_STYLE`, `S3_CREATE_BUCKET`, `S3_ENCRYPT` | `true` for MinIO or SeaweedFS; create the bucket on start; ask S3 to encrypt objects (default `true`) |
@@ -232,6 +242,9 @@ docker compose -f docker-compose.yml -f e2e/compose.e2e.yml up --build -d
 
 # The production stack (Caddy, HTTPS, private network, backups), once it's up:
 ./scripts/check-prod.sh
+
+# The Render setup: the lite profile in 512 MB and a tenth of a CPU, with its own Postgres
+docker build -t splitmint-app:local . && ./scripts/check-lite.sh splitmint-app:local
 ```
 
 The Redis and S3 tests run when those are available: `REDIS_TEST_URL` (default `redis://localhost:6379`) and `S3_TEST_ENDPOINT`, `S3_TEST_BUCKET`, `S3_TEST_ACCESS_KEY`, `S3_TEST_SECRET_KEY`.
@@ -247,9 +260,11 @@ The Redis and S3 tests run when those are available: `REDIS_TEST_URL` (default `
 | `TesseractOcrTest` | 2 | The real Tesseract program reads a rendered bill; missing Tesseract is handled |
 | `UpiTest` | 5 | UPI ID validation and the `upi://pay` link encoding |
 | `RedisSharingTest` | 2 | Two separate clients share one rate limit and one event bus through real Redis |
+| `DatabaseUrlTest` | 3 | Neon and Render connection strings become JDBC settings; the password stays out of the address; `DB_URL` wins |
 | `BlobStoreTest` | 3 | Folder store and S3 store (put, get, delete, bad keys refused) |
 | `RoundFourApiTest` (real HTTP + Postgres) | 2 | Budget warns once at 80% and once when over, only members can set it; a UPI payment counts only after the receiver confirms |
 | `RoundFourBApiTest` (real HTTP + Postgres) | 5 | "Why" lines and running total, full edit history with notifications, approval from someone else in the expense (and stale approvals refused), Splitwise import only after names are matched, bad or tampered files rejected |
+| `LiteProfileApiTest` (real HTTP + Postgres) | 2 | The `lite` profile: receipts stored in Postgres and shrunk to 1600 pixels, refused with a clear message past the space cap, and the keep-alive address answers without a session |
 | `money.test.ts` (Vitest) | 5 | Exact money parsing and the client-side split preview |
 | `itemsplit.test.ts` (Vitest) | 3 | Tax and tip shared in proportion, never a paisa lost or invented, discounts |
 | `quickadd.test.ts` (Vitest) | 5 | The plain-words parser: amounts, currencies, who paid, dates, names it doesn't know |
@@ -257,10 +272,11 @@ The Redis and S3 tests run when those are available: `REDIS_TEST_URL` (default `
 | `scripts/smoke.py` | 19 checks | End-to-end run against a live server: sign-up through settle-up and export |
 | `e2e/` (Playwright, Chromium) | 16 | Sign-up from the email link and a percent split, UPI QR and link then "I've paid" and the receiver confirming, scanning a bill, live updates, reminders, insights, phone layout, plain-words entry and a budget warning, "Why?", edit approval with history, Splitwise import (and a second import refused), adding an expense offline and it arriving once, keyboard-only use, and axe-core accessibility checks of five screens in light, dark and Hindi |
 | `scripts/check-prod.sh` | 10 checks | The production stack: HTTPS, http→https redirect, security headers, only Caddy reachable from outside, the database unreachable even from Caddy, sign-up confirmed through the mail log, live updates through Caddy, Secure cookies, a backup that `pg_restore` can read |
+| `scripts/check-lite.sh` | 7 checks | The Render setup under 512 MB, no swap and a tenth of a CPU: start-up time, keep-alive address, sign-up through the log, a receipt stored in Postgres and shrunk, a bill scanned, peak memory, no idle database connections, and keep-alive visits that never touch the database |
 
-Totals: 68 server tests, 15 web unit tests, 16 browser tests, 10 production checks.
+Totals: 73 server tests, 15 web unit tests, 16 browser tests, 10 production checks, 7 lite checks.
 
-CI is described in `.github/workflows/ci.yml` (tests with Postgres, Redis and Tesseract, build, `npm audit`, Docker build). A second job builds the image on a native arm64 runner, the same kind of processor as Oracle's free server, starts the production stack and runs `scripts/check-prod.sh` against it. Both run on every push to GitHub.
+CI is described in `.github/workflows/ci.yml` (tests with Postgres, Redis and Tesseract, build, `npm audit`, Docker build). A second job builds the image on a native arm64 runner, the same kind of processor as Oracle's free server, starts the production stack and runs `scripts/check-prod.sh` against it. A third runs `scripts/check-lite.sh` with Render's free-plan limits. All three run on every push to GitHub.
 
 ## Dependency and security scan
 

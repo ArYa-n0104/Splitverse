@@ -47,3 +47,12 @@ jobs:
       - run: ./scripts/check-prod.sh
       - if: always()
         run: docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env down -v
+
+  # Render's free web service has 512 MB of memory and a tenth of a CPU: run the "lite" profile under the
+  # same limits and check sign-up, receipts, scanning, memory, and that the database is left to sleep.
+  lite-512mb:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t splitmint-app:local .
+      - run: ./scripts/check-lite.sh splitmint-app:local

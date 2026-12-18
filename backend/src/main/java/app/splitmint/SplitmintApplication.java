@@ -10,6 +10,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @EnableScheduling
 public class SplitmintApplication {
     public static void main(String[] args) {
+        DatabaseUrl.apply(System.getenv(), System::setProperty);
         SpringApplication.run(SplitmintApplication.class, args);
     }
 }
