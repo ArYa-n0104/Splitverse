@@ -1,0 +1,80 @@
+spring:
+  application:
+    name: splitmint
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/splitmint}
+    username: ${DB_USER:splitmint}
+    password: ${DB_PASSWORD:splitmint}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:10}
+  flyway:
+    enabled: true
+  session:
+    timeout: ${SESSION_TIMEOUT:3d}
+    jdbc:
+      initialize-schema: never
+      cleanup-cron: "0 */10 * * * *"
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+  mail:
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
+    username: ${MAIL_USER:}
+    password: ${MAIL_PASSWORD:}
+  jackson:
+    default-property-inclusion: non_null
+
+server:
+  port: ${PORT:8080}
+  error:
+    include-message: never
+    include-stacktrace: never
+    include-binding-errors: never
+  forward-headers-strategy: ${FORWARD_HEADERS:none}
+  servlet:
+    session:
+      cookie:
+        http-only: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+  # Mail being down should not take the app out of the load balancer; sends are retried by the user.
+  health:
+    mail:
+      enabled: false
+
+splitmint:
+  base-url: ${APP_BASE_URL:http://localhost:8080}
+  mail-from: ${MAIL_FROM:Splitmint <no-reply@splitmint.local>}
+  mail-enabled: ${MAIL_ENABLED:true}
+  # 32 random bytes, base64. Encrypts TOTP secrets at rest. Required outside dev.
+  encryption-key: ${APP_ENCRYPTION_KEY:}
+  secure-cookies: ${SECURE_COOKIES:false}
+  upload-dir: ${UPLOAD_DIR:./data/uploads}
+  dev-mode: ${DEV_MODE:false}
+  # Set to share rate limits and live updates between several app servers, e.g. redis://cache:6379
+  redis-url: ${REDIS_URL:}
+  # Set S3_BUCKET to keep receipts in an S3-compatible bucket instead of UPLOAD_DIR.
+  s3:
+    bucket: ${S3_BUCKET:}
+    endpoint: ${S3_ENDPOINT:}
+    region: ${S3_REGION:us-east-1}
+    access-key: ${S3_ACCESS_KEY:}
+    secret-key: ${S3_SECRET_KEY:}
+    path-style: ${S3_PATH_STYLE:false}
+    encrypt: ${S3_ENCRYPT:true}
+    create-bucket: ${S3_CREATE_BUCKET:false}
+  ocr:
+    tesseract-path: ${TESSERACT_PATH:tesseract}
+
+logging:
+  level:
+    org.springframework.security: WARN

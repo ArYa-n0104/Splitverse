@@ -1,0 +1,224 @@
+# Splitmint
+
+**Split costs with the people you share life with, and keep the maths honest.**
+
+Splitmint is a web app for shared expenses: flatmates, trips, couples and friends. You add what you paid, choose how to split it, and Splitmint keeps running balances and works out the fewest payments to settle up.
+
+The name joins *split* with *mint* (fresh, and a nod to money being minted): a word that says "splitting costs" without borrowing anyone's name. It is a portfolio project built from scratch. The name, logo, colours, layout, wording and illustrations are original to this project. It is **not affiliated with, endorsed by or based on the assets of Splitwise** or any other expense-sharing product, and it uses none of their code, design, screenshots or text. The feature set (splitting expenses among a group) is a common idea shared by many apps.
+
+![Overview](docs/screenshots/03-overview.png)
+
+| | |
+|---|---|
+| ![Table expenses](docs/screenshots/04-table-expenses.png) | ![Balances, simplified](docs/screenshots/05-table-balances-simplified.png) |
+| ![Add expense, percent split](docs/screenshots/06-add-expense-percent.png) | ![Two-step sign-in](docs/screenshots/10-settings-2fa.png) |
+| ![Scan a bill](docs/screenshots/12-scan-a-bill.png) | ![Pay with UPI](docs/screenshots/14-pay-with-upi.png) |
+
+![Insights](docs/screenshots/13-insights.png)
+
+More in [`docs/screenshots`](docs/screenshots) (landing page, sign-up, expense detail with comments, settle up, activity, mobile).
+
+---
+
+## What it does
+
+- **Tables and people.** A *table* is a group (Home, Trip, Couple, Work, Other). You can also split one-to-one with a person outside any table. Invite people by email. Anyone who hasn't signed up yet gets an account the moment they confirm their email.
+- **Five ways to split**: evenly, exact amounts, percentages, shares (for example 2:1:1), and "even, plus extras" (an even split with per-person adjustments). There is a live preview as you type, and the server checks every split again.
+- **Several payers** on one expense (for example two people put cards down for dinner).
+- **Balances** per table, per person and overall, in every currency you used.
+- **Simplify debts.** Per table, you can turn on settling the whole table in the fewest transfers.
+- **Settle up**: record a payment in cash or by bank transfer. It counts against balances like any other entry.
+- **Multiple currencies.** Each expense keeps its own currency, and balances are kept per currency. Splitmint never converts at a made-up rate.
+- **Recurring expenses**: weekly, fortnightly, monthly or yearly. A background job creates each new copy, once.
+- **Receipts**: upload a JPEG, PNG or PDF and view it later.
+- **Scan a bill.** Take or pick a photo of a printed bill, and Splitmint reads the shop name, total (after tax), date and line items, guesses the category, and fills in the form for you to check. The photo is attached as the receipt. Reading runs on the server with the open-source Tesseract engine: no paid OCR service and no outside API.
+- **Pay with UPI.** Add your UPI ID in Settings. When someone owes you in rupees, their settle-up screen shows a QR code and an "Open UPI app" button with the amount and a note filled in. Splitmint never touches the money: after paying in their UPI app, they tap Record payment.
+- **Live updates.** When a tablemate adds, edits or settles something, your balances, lists and unread badge update in a second or so, without a reload (Server-Sent Events).
+- **Reminders.** A Remind button next to anyone who owes you sends them a polite, fixed-wording email and an in-app note. One per person per day, so it can't turn into nagging; people can turn reminder emails off.
+- **Insights.** Your share of spending by month, by category and by table, for 3, 6 or 12 months, per currency. Each chart can be switched to a plain table, which also helps screen readers.
+- **Comments, activity feed and unread badge.** Every change shows up in the activity of the people it affects.
+- **Search** across expenses, notes and tables, and **CSV export** per table.
+- **Edit, delete and restore.** Deleted expenses can be brought back, and edits are checked against the latest version.
+
+## Security
+
+| Area | What Splitmint does |
+|---|---|
+| Passwords | Argon2id (Spring Security's encoder). At least 10 characters. Common passwords, and passwords that contain your email or name, are rejected. Hashes are upgraded automatically if the cost settings change. |
+| Sign-up | Email confirmation before the account works. The password is held on the confirmation token, not the account, so **someone who signs up first with your email can't plant a password you'd inherit** (pre-account-takeover). Signing up with an email that already has an account sends that person a heads-up instead, and the response looks the same either way, so the form can't be used to check which emails have accounts. |
+| Brute force | 5 wrong passwords pause the account for 15 minutes and email the owner. A per-IP rate limit (Bucket4j) applies to all auth endpoints, plus a looser one for the whole API. Error messages are the same for an unknown email, a wrong password and a paused account. |
+| Two-step sign-in | Optional TOTP (RFC 6238), set up with a QR code. The secret is encrypted at rest with AES-256-GCM. A code can't be replayed: the last used time-step is stored. 10 single-use recovery codes are stored as hashes. |
+| Sessions | Server-side sessions in Postgres (Spring Session JDBC). The cookie is HttpOnly and SameSite=Lax, and Secure with the `__Host-` prefix in production. The session ID is changed at sign-in. You can see your active sessions and sign the others out. Changing or resetting your password signs out every other session. |
+| CSRF | Spring Security's SPA mode: a cookie-to-header token on every state-changing request. |
+| Authorization | Every query is scoped to the signed-in user's tables and friends. Anything you can't see returns **404**, not 403, so IDs can't be probed. Tested for groups, expenses, receipts, comments, exports and edits. |
+| Input | Every field is length- and format-checked on the server. Money is parsed as integers. Search escapes `%` and `_`. All SQL uses bound parameters. |
+| UPI ID | Changing or removing it needs your password (so someone at an unlocked laptop can't redirect payments to themselves), is written to the audit log, and emails you. Only people you share a table with, or have split with directly, can get a payment link for you; anyone else gets 404. The app shows the payee's name next to the QR code and tells payers to check that name in their UPI app. |
+| Reminders | The text is fixed, so the feature can't be used to send arbitrary messages from Splitmint's address. Only to someone who actually owes you, once per 24 hours per person, 20 a day in total. Recipients can turn the emails off. |
+| Live updates | The stream only says "something changed in table X"; the browser then fetches through the normal, permission-checked API. A stream is tied to the session that opened it, so signing a device out also ends its live feed. At most 5 streams per person. |
+| Bill scanning | The photo is re-decoded and re-encoded by Java before Tesseract sees it, so the OCR engine never parses the original bytes. Tesseract runs as a separate process with no shell, in a private temp folder, with a 20 second timeout, an output cap, at most 2 at a time per server and 15 scans per person per 10 minutes. Nothing from a scan is stored unless you save the expense. |
+| Uploads | Max 5 MB. The type is decided by **magic bytes**, not the filename or browser. SVG and HTML are refused. Image size is checked before decoding (no decompression bombs). Files are stored under random names in a private bucket (or folder) that is never public, and served only through the app, after the same permission check as the expense, with `nosniff`, a sandboxing CSP and download disposition for PDFs. |
+| CSV export | Cells starting with `=`, `+`, `-`, `@`, tab or CR are neutralised, so a spreadsheet can't run a formula from an expense name. |
+| Headers | Strict CSP (`script-src 'self'`, no inline scripts, `frame-ancestors 'none'`), HSTS, `Referrer-Policy: no-referrer`, `Permissions-Policy`, `X-Content-Type-Options`. |
+| Audit log | Sign-ins, failures, lockouts, 2FA changes, password changes and session revokes are recorded with time, IP and device, and shown to the user in Settings. |
+| Errors | No stack traces or internal messages reach the client. |
+| Secrets | Nothing secret is in the repo. `.env` is generated locally by `scripts/make-env.sh` and git-ignored. The app refuses to start without an encryption key outside dev mode. |
+| Shared limits | With Redis configured, rate limits are shared by every app server, so running two servers doesn't double an attacker's attempts. If Redis is briefly unreachable the limiter lets requests through and logs it, rather than taking the whole app down; the per-account lockout in Postgres still applies. |
+| Container | Multi-stage build, non-root user, JRE-only runtime image, OS security updates applied at build time, health check. |
+
+## Tech stack, and why
+
+| Layer | Choice | Why |
+|---|---|---|
+| API | **Java 21 + Spring Boot 4** (Spring Security 7, JdbcClient, Flyway, Spring Session JDBC) | The most common back-end stack in Indian campus and enterprise hiring. Spring Security does the heavy, well-reviewed parts (CSRF, sessions, password encoding, headers), so the app code focuses on the domain. |
+| Database | **PostgreSQL 16** | Money needs transactions, constraints and row-level locking. |
+| Web | **React 19 + TypeScript + Vite**, TanStack Query | Typed client and server, with cache handling for a data-heavy UI. Built into the Spring jar so the app and API share one origin (no CORS, simple cookies). |
+| Shared state | **Redis** (Valkey in Compose), via Lettuce and Bucket4j | Rate limits and live-update fan-out shared across app servers. Optional: without it, one server keeps both in memory. |
+| Receipts | **S3-compatible object storage** (AWS SDK v2; SeaweedFS in Compose) | Works with AWS S3, Cloudflare R2, MinIO or SeaweedFS. Optional: without it, receipts go to a local folder. |
+| Bill reading | **Tesseract 5** (open source, runs on the server) | Free, offline, good on printed bills. A small parser turns its text into a total, date, shop and items. |
+| Browser tests | **Playwright** | Drives real Chromium through the flows a person would use. |
+| Packaging | Docker Compose: Postgres, Valkey, SeaweedFS, the app, and Mailpit to catch emails | One command to a working stack with real email flows. |
+
+Plain `JdbcClient` SQL instead of JPA was chosen on purpose. The balance queries are aggregate SQL, and it's easier to explain exactly what hits the database in an interview.
+
+## Architecture
+
+```
+browser (React SPA) ──same origin──> Spring Boot
+                                        ├─ SecurityConfig (CSRF, headers, sessions, Argon2id)
+                                        ├─ RateLimitFilter (Bucket4j)
+                                        ├─ auth/      sign-up, verify, sign-in, 2FA, reset, sessions
+                                        ├─ groups/ people/   tables, members, friends, Access checks
+                                        ├─ expenses/  SplitCalculator, Allocation, receipts, CSV, RecurringJob
+                                        ├─ balances/  PairwiseLedger, DebtSimplifier
+                                        ├─ activity/  feed, comments, unread count
+                                        ├─ live/      SSE streams (LiveHub) + EventBus (local or Redis pub/sub)
+                                        ├─ upi/ reminders/ insights/ scan/   round-two features
+                                        ├─ storage/   BlobStore: local folder or S3
+                                        └─ security/  audit log, TOTP, CryptoBox (AES-GCM), RateLimiter (local or Redis)
+                                     PostgreSQL (Flyway V1, V2; sessions in spring_session)
+                                     Redis (optional)   S3 bucket (optional)   tesseract (local process)
+```
+
+The schema is in `backend/src/main/resources/db/migration/`.
+
+**Running more than one server.** Sessions are in Postgres, rate limits in Redis, receipts in S3, and live updates go through Redis pub/sub: a change saved on server A reaches a browser connected to server B. `docker compose --profile two-servers up` starts a second app server on port 8081 to try it.
+
+## Design decisions worth talking about
+
+1. **Money is an integer number of minor units** (paise, cents) in a `BIGINT`, never a float. Each currency knows its own number of decimal places (JPY 0, INR 2, KWD 3). The client parses typed amounts exactly, without `parseFloat`.
+2. **Splits always add up exactly.** ₹100 split three ways must be 33.34 + 33.33 + 33.33. `Allocation.byWeights` uses the *largest remainder* method for all weighted splits (even, percent, shares, adjustments). The leftover paisa is given out by a rotation seeded from the expense ID, so the same person doesn't always pay the extra paisa. A 5,000-case random property test checks that the parts always sum to the total and each part is within one unit of its fair share.
+3. **Balances come from a pairwise ledger.** Each expense is turned into "A owes B x" pairs from what each person paid and owes. Payments are stored as expenses of kind `PAYMENT`, so settling up needs no special cases.
+4. **Debt simplification** is a greedy match of the largest creditor with the largest debtor. It needs at most *n − 1* transfers, and the test suite checks this on thousands of random tables. (Finding the true minimum is NP-hard, so greedy is the standard practical choice.)
+5. **Idempotency keys.** Adding an expense or payment sends an `Idempotency-Key` header. A double-tap or retry on a bad connection can't create two entries.
+6. **Optimistic locking.** Each expense has a `version`. If two people edit at once, the second save gets a clear "someone changed this" message (HTTP 409) instead of silently overwriting.
+7. **Soft delete with restore**, and the activity feed records who did what.
+8. **Live updates carry no data.** An event says only which table changed; the browser refetches through the normal API. That keeps one permission check in one place, and a dropped event costs nothing because the next fetch is complete anyway.
+9. **Scanning only suggests.** OCR is never trusted to save anything. It fills the form, highlights that it did, and the person saves. The parser prefers "Grand total" over "Sub total", reads both 12/11/2026 and 12-Nov-26, and ignores tax, change and savings lines.
+10. **Recurring expenses** are created by an hourly job that claims due rows with `FOR UPDATE SKIP LOCKED`, so running several app instances won't create duplicates.
+
+## Interview talking points
+
+- **"Why integers for money?"** Floats can't represent 0.1 exactly. Rounding drift shows up as a paisa nobody owns. Then the explanation of largest remainder, and why the remainder is rotated.
+- **A real bug I found and fixed:** pairs of people were keyed as `(min(a,b), max(a,b))`. Java compares UUIDs as *signed* 64-bit numbers, but Postgres compares them as bytes, so the two sides disagreed about which person was "first" for some IDs. Balances came out with the wrong sign for those pairs. The fix was doing the ordering in SQL with `LEAST/GREATEST`, so there's one source of truth. A good story about testing with random data instead of hand-picked IDs.
+- **Pre-account-takeover**, and why the pending password lives on the email token.
+- **Why 404 instead of 403** for things you aren't allowed to see.
+- **Why the TOTP step is stored:** a code stays valid for about 30–90 seconds, so without that, someone who shoulder-surfs a code could reuse it.
+- **Scaling out, already done:** shared rate limits and live updates through Redis, receipts in S3, and a second app server in Compose to prove it. What's next: a read model for balances once tables get large, and exchange-rate snapshots for an optional "show everything in INR" view.
+- **Why the UPI ID needs a password to change:** the attack is quiet. Someone with a minute at your unlocked laptop swaps your UPI ID for theirs, and your friends pay them.
+- **Why SSE and not WebSockets:** the server only ever pushes, SSE works over plain HTTP with the same cookie and CSRF rules, and browsers reconnect by themselves.
+
+## Run it
+
+### With Docker (recommended)
+
+Needs Docker with Compose v2.
+
+```bash
+./scripts/make-env.sh          # creates .env with a random DB password and encryption key
+docker compose up --build
+```
+
+- App: http://localhost:8080
+- Emails (verification, reset, lockout, reminders): http://localhost:8025 (Mailpit)
+- Two app servers sharing Redis, S3 and Postgres: `docker compose --profile two-servers up --build` (second one on http://localhost:8081)
+
+Sign up, open the confirmation email in Mailpit, click the link, and sign in.
+
+### Locally, for development
+
+Needs Java 21, Maven 3.9+, Node 22+ and a Postgres 16 database `splitmint` (user `splitmint`, password `splitmint`). For bill scanning, install Tesseract (`sudo apt install tesseract-ocr`, or `brew install tesseract`); without it the Scan button is hidden and everything else works.
+
+```bash
+# API, with emails printed to the log instead of sent
+cd backend
+DEV_MODE=true MAIL_ENABLED=false mvn spring-boot:run
+
+# Web, with hot reload on http://localhost:5173 (proxies /api to :8080)
+cd frontend
+npm install
+npm run dev
+```
+
+Optional demo data, with the API running in dev mode and its log written to a file:
+
+```bash
+python3 scripts/seed_demo.py http://localhost:8080 /path/to/app.log
+```
+
+It prints a sign-in for "Meera" with two tables of sample expenses.
+
+### Configuration
+
+All set by environment variable (see `.env.example` and `backend/src/main/resources/application.yml`):
+
+| Variable | Meaning |
+|---|---|
+| `DB_URL`, `DB_USER`, `DB_PASSWORD` | Postgres connection |
+| `APP_ENCRYPTION_KEY` | 32 random bytes, base64. Encrypts 2FA secrets. Required unless `DEV_MODE=true`. |
+| `APP_BASE_URL` | Used in email links |
+| `MAIL_HOST`, `MAIL_PORT`, `MAIL_USER`, `MAIL_PASSWORD`, `MAIL_FROM` | SMTP |
+| `SECURE_COOKIES` | `true` behind HTTPS (adds `Secure` and the `__Host-` prefix) |
+| `FORWARD_HEADERS` | `native` behind a reverse proxy, so the real client IP is used for rate limits and the audit log |
+| `UPLOAD_DIR` | Where receipts are stored when no S3 bucket is set |
+| `REDIS_URL` | For example `redis://cache:6379`. Shares rate limits and live updates across servers. Leave empty for one server. |
+| `S3_BUCKET`, `S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` | Store receipts in S3 or any S3-compatible service. Leave `S3_BUCKET` empty to use `UPLOAD_DIR`. |
+| `S3_PATH_STYLE`, `S3_CREATE_BUCKET`, `S3_ENCRYPT` | `true` for MinIO or SeaweedFS; create the bucket on start; ask S3 to encrypt objects (default `true`) |
+| `TESSERACT_PATH` | Path to the `tesseract` program if it isn't on `PATH` |
+
+## Tests
+
+```bash
+cd backend && mvn test      # needs Postgres; set TEST_DB_URL / TEST_DB_USER / TEST_DB_PASSWORD
+                            # (default jdbc:postgresql://localhost:5432/splitmint_test, splitmint/splitmint)
+cd frontend && npm test
+
+# Browser tests, against a running stack (docker compose up) and its Mailpit.
+# Runs in Playwright's own container, so nothing to install locally.
+./scripts/e2e.sh http://localhost:8080 http://localhost:8025
+```
+
+The Redis and S3 tests run when those are available: `REDIS_TEST_URL` (default `redis://localhost:6379`) and `S3_TEST_ENDPOINT`, `S3_TEST_BUCKET`, `S3_TEST_ACCESS_KEY`, `S3_TEST_SECRET_KEY`.
+
+| Suite | Tests | Covers |
+|---|---|---|
+| `SplitCalculatorTest` | 10 | All five split types, rejections, multiple payers, rounding fairness, 5,000-case property test, 100-person split |
+| `LedgerAndSimplifierTest` | 5 | Ledger totals and simplification on 3,000 random tables each, at most n − 1 transfers, unbalanced input rejected |
+| `SecurityUnitsTest` | 9 | RFC 6238 TOTP vectors, clock drift, CSV formula neutralising, magic-byte sniffing, AES-GCM tamper detection, password policy, input validation |
+| `ApiSecurityTest` (real HTTP + Postgres) | 12 | CSRF and auth required, security headers, outsiders can't see or touch another table, balances and settle-up, idempotency, stale edits refused, lockout with identical messages, pre-account-takeover, single-use links, 2FA replay and recovery codes, session revoke, upload checks, CSV export |
+| `EnhancementsApiTest` (real HTTP + Postgres) | 5 | UPI ID needs the password and is hidden from strangers, reminders (once a day, only to someone who owes you), insights totals, a live update arriving over SSE and the stream closing after sign-out, scanning a real rendered bill with Tesseract |
+| `ReceiptParserTest` | 8 | Totals, tax lines, Indian and other date formats, shop name, categories, item names |
+| `TesseractOcrTest` | 2 | The real Tesseract program reads a rendered bill; missing Tesseract is handled |
+| `UpiTest` | 5 | UPI ID validation and the `upi://pay` link encoding |
+| `RedisSharingTest` | 2 | Two separate clients share one rate limit and one event bus through real Redis |
+| `BlobStoreTest` | 3 | Folder store and S3 store (put, get, delete, bad keys refused) |
+| `money.test.ts` (Vitest) | 5 | Exact money parsing and the client-side split preview |
+| `scripts/smoke.py` | 19 checks | End-to-end run against a live server: sign-up through settle-up and export |
+| `e2e/` (Playwright, Chromium) | 7 | Sign-up from the email link and a percent split, UPI QR and link then settle, scanning a bill into the form with the photo kept as the receipt, a tablemate's expense appearing without a reload, a reminder by email and in the app (and the second one refused), insights, no sideways scrolling on a phone |
+
+Totals: 61 server tests, 5 web unit tests, 7 browser tests.
+
+CI is described in `.github/workflows/ci.yml` (tests with Postgres, Redis and Tesseract, build, `npm audit`, Docker build). It runs on every push to GitHub.
+
+## Dependency and security scan
+
+See [`docs/SECURITY-SCAN.md`](docs/SECURITY-SCAN.md).

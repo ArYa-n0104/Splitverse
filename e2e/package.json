@@ -1,0 +1,8 @@
+{
+  "name": "splitmint-e2e",
+  "private": true,
+  "type": "module",
+  "description": "Browser tests against a running Splitmint with Mailpit. See README.",
+  "scripts": { "test": "playwright test" },
+  "devDependencies": { "@playwright/test": "1.66.1" }
+}

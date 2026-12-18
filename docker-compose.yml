@@ -1,0 +1,89 @@
+# Local, production-like stack:
+#   db     Postgres 16
+#   cache  Valkey (Redis-compatible): shared rate limits and live updates across app servers
+#   s3     SeaweedFS (S3-compatible): private bucket for receipts
+#   mail   Mailpit catches every email (http://localhost:8025)
+#   app    Splitmint on http://localhost:8080
+# First run: ./scripts/make-env.sh   (writes .env with fresh secrets)
+# Two app servers sharing everything: docker compose --profile two-servers up   (second one on :8081)
+x-app: &app
+  build: .
+  depends_on:
+    db: { condition: service_healthy }
+    cache: { condition: service_healthy }
+    s3: { condition: service_healthy }
+    mail: { condition: service_started }
+  environment: &app-env
+    DB_URL: jdbc:postgresql://db:5432/splitmint
+    DB_USER: splitmint
+    DB_PASSWORD: ${DB_PASSWORD:?run scripts/make-env.sh first}
+    APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:?run scripts/make-env.sh first}
+    APP_BASE_URL: ${APP_BASE_URL:-http://localhost:8080}
+    MAIL_HOST: mail
+    MAIL_PORT: 1025
+    REDIS_URL: redis://cache:6379
+    S3_BUCKET: splitmint-receipts
+    S3_ENDPOINT: http://s3:8333
+    S3_ACCESS_KEY: splitmint
+    S3_SECRET_KEY: ${S3_SECRET_KEY:?run scripts/make-env.sh first}
+    S3_PATH_STYLE: "true"
+    S3_CREATE_BUCKET: "true"
+    S3_ENCRYPT: "false"   # SeaweedFS encrypts at the volume level instead; keep true on AWS S3 / R2
+    # Behind HTTPS (a real deployment) set these to true and FORWARD_HEADERS to native.
+    SECURE_COOKIES: ${SECURE_COOKIES:-false}
+    FORWARD_HEADERS: ${FORWARD_HEADERS:-none}
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: splitmint
+      POSTGRES_USER: splitmint
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?run scripts/make-env.sh first}
+    volumes: [dbdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U splitmint -d splitmint"]
+      interval: 5s
+      retries: 10
+
+  cache:
+    image: valkey/valkey:8-alpine
+    command: ["valkey-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb", "--maxmemory-policy", "volatile-ttl"]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      retries: 10
+
+  s3:
+    image: chrislusf/seaweedfs:latest
+    environment:
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?run scripts/make-env.sh first}
+    # Writes the one S3 identity from .env, then starts a single-node SeaweedFS with its S3 gateway.
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        umask 077
+        printf '{"identities":[{"name":"splitmint","credentials":[{"accessKey":"splitmint","secretKey":"%s"}],"actions":["Read","Write","List","Admin"]}]}' "$$S3_SECRET_KEY" > /tmp/s3.json
+        exec weed server -dir=/data -s3 -s3.config=/tmp/s3.json -s3.port=8333
+    volumes: [receipts:/data]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8333/healthz || wget -q -S -O /dev/null http://127.0.0.1:8333/ 2>&1 | grep -q 'HTTP/'"]
+      interval: 5s
+      retries: 20
+
+  mail:
+    image: axllent/mailpit:latest
+    ports: ["127.0.0.1:8025:8025"]
+
+  app:
+    <<: *app
+    ports: ["127.0.0.1:8080:8080"]
+
+  app2:
+    <<: *app
+    profiles: [two-servers]
+    ports: ["127.0.0.1:8081:8080"]
+
+volumes:
+  dbdata:
+  receipts:

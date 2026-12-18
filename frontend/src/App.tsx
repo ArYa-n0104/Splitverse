@@ -1,0 +1,52 @@
+import { Navigate, Route, Routes, useLocation } from 'react-router';
+import { useMe } from './lib/hooks';
+import Shell from './components/Shell';
+import Landing from './pages/Landing';
+import { ForgotPassword, Login, Register, ResetPassword, VerifyEmail } from './pages/Auth';
+import DashboardPage from './pages/Dashboard';
+import GroupsPage from './pages/Groups';
+import GroupPage from './pages/Group';
+import FriendsPage from './pages/Friends';
+import FriendPage from './pages/Friend';
+import ExpensePage from './pages/Expense';
+import ActivityPage from './pages/Activity';
+import SearchPage from './pages/Search';
+import SettingsPage from './pages/Settings';
+import InsightsPage from './pages/Insights';
+
+export default function App() {
+  const me = useMe();
+  const loc = useLocation();
+  if (me.isLoading) return <div className="empty">Loading…</div>;
+  const user = me.data ?? null;
+
+  const publicOnly = (el: React.ReactElement) => (user ? <Navigate to="/dashboard" replace /> : el);
+
+  return (
+    <Routes>
+      <Route path="/" element={user ? <Navigate to="/dashboard" replace /> : <Landing />} />
+      <Route path="/login" element={publicOnly(<Login />)} />
+      <Route path="/register" element={publicOnly(<Register />)} />
+      <Route path="/forgot-password" element={<ForgotPassword />} />
+      <Route path="/reset-password" element={<ResetPassword />} />
+      <Route path="/verify-email" element={<VerifyEmail />} />
+      {user ? (
+        <Route element={<Shell me={user} />}>
+          <Route path="/dashboard" element={<DashboardPage me={user} />} />
+          <Route path="/groups" element={<GroupsPage />} />
+          <Route path="/groups/:id" element={<GroupPage me={user} />} />
+          <Route path="/friends" element={<FriendsPage />} />
+          <Route path="/friends/:id" element={<FriendPage me={user} />} />
+          <Route path="/expenses/:id" element={<ExpensePage me={user} />} />
+          <Route path="/activity" element={<ActivityPage />} />
+          <Route path="/search" element={<SearchPage me={user} />} />
+          <Route path="/insights" element={<InsightsPage me={user} />} />
+          <Route path="/settings" element={<SettingsPage me={user} />} />
+          <Route path="*" element={<div className="empty"><h2>Nothing here</h2><p>That page doesn't exist, or you don't have access to it.</p></div>} />
+        </Route>
+      ) : (
+        <Route path="*" element={<Navigate to={`/login?next=${encodeURIComponent(loc.pathname + loc.search)}`} replace />} />
+      )}
+    </Routes>
+  );
+}

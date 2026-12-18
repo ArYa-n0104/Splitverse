@@ -1,0 +1,61 @@
+export type UUID = string;
+export interface UserSummary { id: UUID; displayName: string; email: string; invited: boolean; hasUpi?: boolean }
+export interface Amount { currency: string; amount: number }
+export interface Me { id: UUID; email: string; displayName: string; defaultCurrency: string; twoFactorEnabled: boolean; recoveryCodesLeft: number;
+  upiId: string | null; reminderEmails: boolean }
+export interface Person { user: UserSummary; friend: boolean; balance: Amount[] }
+export interface Dashboard { totals: { currency: string; owedToMe: number; iOwe: number }[]; people: Person[] }
+export interface Currency { code: string; name: string; digits: number }
+export interface GroupListItem { id: UUID; name: string; kind: string; defaultCurrency: string; memberCount: number; myBalance: Amount[] }
+export interface Debt { from: UUID; to: UUID; currency: string; amount: number }
+export interface GroupDetail {
+  group: { id: UUID; name: string; kind: string; defaultCurrency: string; simplifyDebts: boolean; createdBy: UUID; createdAt: string };
+  members: { userId: UUID; role: string }[];
+  people: UserSummary[];
+  debts: Debt[];
+  net: Record<string, Record<UUID, number>>;
+  myBalance: Amount[];
+  iAmOwner: boolean;
+}
+export type SplitType = 'EQUAL' | 'EXACT' | 'PERCENT' | 'SHARES' | 'ADJUSTMENT';
+export interface ExpenseSummary {
+  id: UUID; kind: 'EXPENSE' | 'PAYMENT'; description: string; category: string; currency: string; totalMinor: number;
+  date: string; groupId: UUID | null; groupName: string | null; payerIds: UUID[]; myPaid: number; myOwed: number;
+  hasReceipt: boolean; commentCount: number; repeat: string; deletedAt: string | null;
+}
+export interface ExpensePage { items: ExpenseSummary[]; people: UserSummary[]; hasMore: boolean }
+export interface Line { userId: UUID; amountMinor: number; inputValue: number | null }
+export interface Comment { id: UUID; authorId: UUID; body: string; createdAt: string; mine: boolean }
+export interface ExpenseDetail {
+  id: UUID; kind: 'EXPENSE' | 'PAYMENT'; description: string; category: string; currency: string; totalMinor: number;
+  date: string; notes: string | null; splitType: SplitType; groupId: UUID | null; groupName: string | null;
+  payers: Line[]; shares: Line[]; repeat: string; nextRepeatOn: string | null; recurringSourceId: UUID | null;
+  receipt: { contentType: string; sizeBytes: number } | null; comments: Comment[]; createdBy: UUID;
+  createdAt: string; updatedAt: string; deletedAt: string | null; version: number; people: UserSummary[];
+}
+export interface ActivityItem {
+  id: UUID; type: string; actorId: UUID; actorName: string; groupId: UUID | null; groupName: string | null;
+  expenseId: UUID | null; summary: string; createdAt: string; unread: boolean;
+}
+export interface SessionInfo { id: string; ip: string; userAgent: string; signedInAt: string; lastSeenAt: string; current: boolean }
+export interface SecurityEvent { event: string; ip: string; userAgent: string; detail: string | null; createdAt: string }
+
+export const CATEGORIES = ['general', 'food', 'groceries', 'rent', 'utilities', 'transport', 'travel', 'stay',
+  'entertainment', 'shopping', 'health', 'gifts', 'education', 'other'] as const;
+export const GROUP_KINDS = ['HOME', 'TRIP', 'COUPLE', 'WORK', 'OTHER'] as const;
+export const REPEATS = ['NONE', 'WEEKLY', 'FORTNIGHTLY', 'MONTHLY', 'YEARLY'] as const;
+
+export interface PayLink { payeeId: UUID; payeeName: string; upiId: string; amountMinor: number; uri: string }
+export interface ReminderSent { toUserId: UUID; owed: string; emailed: boolean; nextAllowedAt: string }
+export interface ScanResult {
+  merchant: string | null; date: string | null; totalMinor: number | null; currency: string | null; category: string | null;
+  items: { name: string; amountMinor: number }[]; totalFromLabel: boolean; text: string;
+}
+export interface Insights {
+  scope: 'group' | 'me'; currency: string | null; currencies: string[]; months: number; from: string;
+  totalMinor: number; myShareMinor: number;
+  byMonth: { month: string; totalMinor: number; myShareMinor: number }[];
+  byCategory: { category: string; totalMinor: number; myShareMinor: number }[];
+  byPerson: { userId: UUID; name: string; paidMinor: number; shareMinor: number }[] | null;
+  byTable: { groupId: UUID | null; name: string; myShareMinor: number }[] | null;
+}

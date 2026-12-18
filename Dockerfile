@@ -1,0 +1,34 @@
+# syntax=docker/dockerfile:1
+# 1) Build the React app.
+FROM node:22-alpine AS web
+WORKDIR /web
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY frontend/ ./
+RUN SPLITMINT_WEB_OUT=/web/dist npm run build
+
+# 2) Build the Spring Boot jar with the web app inside it (same origin: no CORS, simple cookies).
+FROM maven:3.9-eclipse-temurin-21 AS api
+WORKDIR /api
+COPY backend/pom.xml ./
+RUN mvn -q -B dependency:go-offline
+COPY backend/src ./src
+COPY --from=web /web/dist ./src/main/resources/static
+RUN mvn -q -B package -DskipTests
+
+# 3) Runtime: Ubuntu 24.04 JRE (glibc, which Tesseract needs), OS fixes applied at build time,
+#    Tesseract for reading receipts on the server, non-root user, no build tools.
+FROM eclipse-temurin:21-jre-noble
+RUN apt-get update \
+ && apt-get upgrade -y \
+ && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng curl \
+ && rm -rf /var/lib/apt/lists/* \
+ && groupadd --system splitmint && useradd --system --gid splitmint --home-dir /app --shell /usr/sbin/nologin splitmint \
+ && mkdir -p /data/uploads && chown -R splitmint:splitmint /data
+USER splitmint
+WORKDIR /app
+COPY --from=api /api/target/splitmint-1.0.0.jar app.jar
+ENV UPLOAD_DIR=/data/uploads JAVA_OPTS="-XX:MaxRAMPercentage=75" OMP_THREAD_LIMIT=1
+EXPOSE 8080
+HEALTHCHECK --interval=15s --timeout=3s --start-period=40s CMD curl -fsS http://localhost:8080/actuator/health || exit 1
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar app.jar"]
