@@ -103,6 +103,6 @@ class SecurityUnitsTest {
     private static byte[] flipLast(byte[] b) { b[b.length - 1] ^= 1; return b; }
 
     private static AppProperties props(String key, boolean dev) {
-        return new AppProperties("http://localhost", "x@y.z", false, key, false, "/tmp", dev);
+        return new AppProperties("http://localhost", "x@y.z", false, key, false, "/tmp", dev, false);
     }
 }

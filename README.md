@@ -2,9 +2,11 @@
 
 **Split costs with the people you share life with, and keep the maths honest.**
 
+**No daily limits, no waiting timers, no ads, no paid tier.** Add as many expenses as you like, scan as many bills as you like, and every feature on this page is in the free app. It runs on one small server you control, and the [deploy guide](DEPLOY.md) puts it on Oracle Cloud's Always Free tier for nothing.
+
 Splitmint is a web app for shared expenses: flatmates, trips, couples and friends. You add what you paid, choose how to split it, and Splitmint keeps running balances and works out the fewest payments to settle up.
 
-The name joins *split* with *mint* (fresh, and a nod to money being minted): a word that says "splitting costs" without borrowing anyone's name. It is a portfolio project built from scratch. The name, logo, colours, layout, wording and illustrations are original to this project. It is **not affiliated with, endorsed by or based on the assets of Splitwise** or any other expense-sharing product, and it uses none of their code, design, screenshots or text. The feature set (splitting expenses among a group) is a common idea shared by many apps.
+The name joins *split* with *mint* (fresh, and a nod to money being minted): a word that says "splitting costs" without borrowing anyone's name. It is a portfolio project built from scratch. The name, logo, colours, layout, wording and illustrations are original to this project. It is **not affiliated with, endorsed by or based on the assets of Splitwise** or any other expense-sharing product, and it uses none of their code, design, screenshots or text. The feature set (splitting expenses among a group) is a common idea shared by many apps. The name Splitwise appears in this project only to say which export file the import feature reads.
 
 ![Overview](docs/screenshots/03-overview.png)
 
@@ -16,7 +18,13 @@ The name joins *split* with *mint* (fresh, and a nod to money being minted): a w
 
 ![Insights](docs/screenshots/13-insights.png)
 
-More in [`docs/screenshots`](docs/screenshots) (landing page, sign-up, expense detail with comments, settle up, activity, mobile).
+| | |
+|---|---|
+| ![Split by item, tax shared fairly](docs/screenshots/15-split-by-item.png) | ![Why do I owe this?](docs/screenshots/17-why-do-i-owe-this.png) |
+| ![Edit waiting for approval, with history](docs/screenshots/19-edit-waiting-for-approval.png) | ![Import from Splitwise](docs/screenshots/18-import-from-splitwise.png) |
+| ![Dark mode](docs/screenshots/20-dark-mode.png) | ![Hindi](docs/screenshots/21-hindi.png) |
+
+More in [`docs/screenshots`](docs/screenshots) (landing page, sign-up, expense detail with comments, settle up, activity, table budget, mobile).
 
 ---
 
@@ -32,13 +40,26 @@ More in [`docs/screenshots`](docs/screenshots) (landing page, sign-up, expense d
 - **Recurring expenses**: weekly, fortnightly, monthly or yearly. A background job creates each new copy, once.
 - **Receipts**: upload a JPEG, PNG or PDF and view it later.
 - **Scan a bill.** Take or pick a photo of a printed bill, and Splitmint reads the shop name, total (after tax), date and line items, guesses the category, and fills in the form for you to check. The photo is attached as the receipt. Reading runs on the server with the open-source Tesseract engine: no paid OCR service and no outside API.
-- **Pay with UPI.** Add your UPI ID in Settings. When someone owes you in rupees, their settle-up screen shows a QR code and an "Open UPI app" button with the amount and a note filled in. Splitmint never touches the money: after paying in their UPI app, they tap Record payment.
+- **Pay with UPI.** Add your UPI ID in Settings. When someone owes you in rupees, their settle-up screen shows a QR code and an "Open UPI app" button (a `upi://pay` link) with the amount and a note filled in. Splitmint never touches the money and stores no bank details. After paying in their UPI app, the payer taps "I've paid"; the payment counts only once **you confirm it arrived** (or you can say it didn't). Your UPI ID is visible only to people you share a table or a split with.
 - **Live updates.** When a tablemate adds, edits or settles something, your balances, lists and unread badge update in a second or so, without a reload (Server-Sent Events).
 - **Reminders.** A Remind button next to anyone who owes you sends them a polite, fixed-wording email and an in-app note. One per person per day, so it can't turn into nagging; people can turn reminder emails off.
 - **Insights.** Your share of spending by month, by category and by table, for 3, 6 or 12 months, per currency. Each chart can be switched to a plain table, which also helps screen readers.
 - **Comments, activity feed and unread badge.** Every change shows up in the activity of the people it affects.
 - **Search** across expenses, notes and tables, and **CSV export** per table.
 - **Edit, delete and restore.** Deleted expenses can be brought back, and edits are checked against the latest version.
+
+Added in round four:
+
+- **Split by item.** After scanning a bill, tap Split by item and tick who had what. Tax, service and tip are shared in proportion to what each person had, to the paisa. "Evenly, but leave someone out of an item" (the friend who skipped the drinks) is one tap.
+- **Type it in plain words.** "600 for dinner with Riya and Arjun, I paid" fills in the form. The parser runs in your browser: no AI service, nothing sent anywhere until you press Save. It leaves blank anything it isn't sure of.
+- **Why do I owe this?** Next to every balance, a Why button lists each expense and payment between you and that person, oldest first, with a running total, and explains when a table's simplified debts make the overview figure differ.
+- **Full edit history.** Every add, edit, delete, restore and import is kept with who did it and exactly what changed ("Amount: INR 600.00 → INR 900.00"), and everyone in the expense is told.
+- **Approval for edits (optional, per table).** Turn it on in a table's Settings and changes to existing expenses wait until someone else in that expense, or the table's owner, approves them.
+- **Table budgets.** Set a spending limit for a table, say ₹40,000 for a trip. Everyone sees a bar, a warning at 80% and another if spending goes over. Settle-up payments don't count as spending.
+- **Import from Splitwise.** Upload the CSV that Splitwise's "Export as spreadsheet" gives you. Splitmint shows a preview, checks the file's totals line against the rows, asks you to match each name to a person at the table, and only then imports. The same file can't be imported twice.
+- **Install it like an app, and add expenses offline.** It's a Progressive Web App. Without a connection you can still open it, see your last balances and add expenses; they wait on the device and are sent when you're back online, each with its own idempotency key so a retry can never create a duplicate.
+- **Dark mode and Hindi.** Choose light, dark or follow the device, and English or हिन्दी, in Settings. Messages from the server stay in English for now.
+- **Accessible.** Keyboard-only use (skip link, focus kept inside dialogs and returned after), screen reader labels, at least 4.5:1 contrast in both themes, reduced motion respected, and automated axe-core checks in the browser tests.
 
 ## Security
 
@@ -64,6 +85,12 @@ More in [`docs/screenshots`](docs/screenshots) (landing page, sign-up, expense d
 | Secrets | Nothing secret is in the repo. `.env` is generated locally by `scripts/make-env.sh` and git-ignored. The app refuses to start without an encryption key outside dev mode. |
 | Shared limits | With Redis configured, rate limits are shared by every app server, so running two servers doesn't double an attacker's attempts. If Redis is briefly unreachable the limiter lets requests through and logs it, rather than taking the whole app down; the per-account lockout in Postgres still applies. |
 | Container | Multi-stage build, non-root user, JRE-only runtime image, OS security updates applied at build time, health check. |
+| UPI confirmation | A UPI payment is stored as pending and doesn't change any balance until the person receiving it confirms. Only the receiver can confirm or say it didn't arrive. No bank account numbers are ever stored, only the UPI ID the receiver chose to share. |
+| Edit approval and history | History rows are written in the same transaction as the change, so there is no change without a record. An approval is checked against the expense's version: if the expense changed after the request, nothing is applied. Nobody can approve their own request. |
+| Splitwise import | Max 1 MB and 5,000 rows, strict column and date checks, and the file's totals line must match the rows. Every text cell is cleaned of leading `= + - @` and control characters, so a formula in the file is stored as plain text. Nothing is written until every name is matched to a different person at the table. A hash of the file prevents importing it twice. |
+| Offline outbox | Waiting expenses and the last-seen balances are kept in the browser's local storage for the signed-in person only, and both are cleared on sign-out (after a warning if anything is unsent). The service worker caches the app's own files, never `/api` responses. |
+| Plain-words entry | Parsed in the browser with a small, tested set of rules. Nothing typed is sent anywhere until you save the form. |
+| Email when mail is off | With `MAIL_LOG=true` (the default in the Oracle kit if you skip SMTP), emails are written to the server's own log instead of being sent, so you can still confirm accounts. `deploy/mail-log.sh` shows them. |
 
 ## Tech stack, and why
 
@@ -167,6 +194,10 @@ python3 scripts/seed_demo.py http://localhost:8080 /path/to/app.log
 
 It prints a sign-in for "Meera" with two tables of sample expenses.
 
+### On a free Oracle Cloud server
+
+[`DEPLOY.md`](DEPLOY.md) is a step-by-step guide for beginners: create an Always Free Ampere (arm64) VM, open ports 80 and 443, run `deploy/setup.sh`, and get HTTPS from Let's Encrypt automatically through Caddy, with a free DuckDNS address. The database, cache and file store are never reachable from the internet, and a daily backup of the database and receipts is kept on the server.
+
 ### Configuration
 
 All set by environment variable (see `.env.example` and `backend/src/main/resources/application.yml`):
@@ -184,6 +215,8 @@ All set by environment variable (see `.env.example` and `backend/src/main/resour
 | `S3_BUCKET`, `S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` | Store receipts in S3 or any S3-compatible service. Leave `S3_BUCKET` empty to use `UPLOAD_DIR`. |
 | `S3_PATH_STYLE`, `S3_CREATE_BUCKET`, `S3_ENCRYPT` | `true` for MinIO or SeaweedFS; create the bucket on start; ask S3 to encrypt objects (default `true`) |
 | `TESSERACT_PATH` | Path to the `tesseract` program if it isn't on `PATH` |
+| `MAIL_SMTP_AUTH`, `MAIL_STARTTLS` | `true` for a real SMTP service such as Brevo |
+| `MAIL_LOG` | `true` writes emails to the server log when no SMTP service is set up |
 
 ## Tests
 
@@ -192,9 +225,13 @@ cd backend && mvn test      # needs Postgres; set TEST_DB_URL / TEST_DB_USER / T
                             # (default jdbc:postgresql://localhost:5432/splitmint_test, splitmint/splitmint)
 cd frontend && npm test
 
-# Browser tests, against a running stack (docker compose up) and its Mailpit.
-# Runs in Playwright's own container, so nothing to install locally.
-./scripts/e2e.sh http://localhost:8080 http://localhost:8025
+# Browser tests, against a running stack and its Mailpit. The extra file raises the
+# per-IP limits, because the tests sign up many people from one machine.
+docker compose -f docker-compose.yml -f e2e/compose.e2e.yml up --build -d
+./scripts/e2e.sh http://localhost:8080 http://localhost:8025   # runs in Playwright's own container
+
+# The production stack (Caddy, HTTPS, private network, backups), once it's up:
+./scripts/check-prod.sh
 ```
 
 The Redis and S3 tests run when those are available: `REDIS_TEST_URL` (default `redis://localhost:6379`) and `S3_TEST_ENDPOINT`, `S3_TEST_BUCKET`, `S3_TEST_ACCESS_KEY`, `S3_TEST_SECRET_KEY`.
@@ -211,13 +248,19 @@ The Redis and S3 tests run when those are available: `REDIS_TEST_URL` (default `
 | `UpiTest` | 5 | UPI ID validation and the `upi://pay` link encoding |
 | `RedisSharingTest` | 2 | Two separate clients share one rate limit and one event bus through real Redis |
 | `BlobStoreTest` | 3 | Folder store and S3 store (put, get, delete, bad keys refused) |
+| `RoundFourApiTest` (real HTTP + Postgres) | 2 | Budget warns once at 80% and once when over, only members can set it; a UPI payment counts only after the receiver confirms |
+| `RoundFourBApiTest` (real HTTP + Postgres) | 5 | "Why" lines and running total, full edit history with notifications, approval from someone else in the expense (and stale approvals refused), Splitwise import only after names are matched, bad or tampered files rejected |
 | `money.test.ts` (Vitest) | 5 | Exact money parsing and the client-side split preview |
+| `itemsplit.test.ts` (Vitest) | 3 | Tax and tip shared in proportion, never a paisa lost or invented, discounts |
+| `quickadd.test.ts` (Vitest) | 5 | The plain-words parser: amounts, currencies, who paid, dates, names it doesn't know |
+| `i18n.test.ts` (Vitest) | 2 | Every Hindi sentence keeps the English sentence's {placeholders}; language switching and fallback |
 | `scripts/smoke.py` | 19 checks | End-to-end run against a live server: sign-up through settle-up and export |
-| `e2e/` (Playwright, Chromium) | 7 | Sign-up from the email link and a percent split, UPI QR and link then settle, scanning a bill into the form with the photo kept as the receipt, a tablemate's expense appearing without a reload, a reminder by email and in the app (and the second one refused), insights, no sideways scrolling on a phone |
+| `e2e/` (Playwright, Chromium) | 16 | Sign-up from the email link and a percent split, UPI QR and link then "I've paid" and the receiver confirming, scanning a bill, live updates, reminders, insights, phone layout, plain-words entry and a budget warning, "Why?", edit approval with history, Splitwise import (and a second import refused), adding an expense offline and it arriving once, keyboard-only use, and axe-core accessibility checks of five screens in light, dark and Hindi |
+| `scripts/check-prod.sh` | 10 checks | The production stack: HTTPS, http→https redirect, security headers, only Caddy reachable from outside, the database unreachable even from Caddy, sign-up confirmed through the mail log, live updates through Caddy, Secure cookies, a backup that `pg_restore` can read |
 
-Totals: 61 server tests, 5 web unit tests, 7 browser tests.
+Totals: 68 server tests, 15 web unit tests, 16 browser tests, 10 production checks.
 
-CI is described in `.github/workflows/ci.yml` (tests with Postgres, Redis and Tesseract, build, `npm audit`, Docker build). It runs on every push to GitHub.
+CI is described in `.github/workflows/ci.yml` (tests with Postgres, Redis and Tesseract, build, `npm audit`, Docker build). A second job builds the image on a native arm64 runner, the same kind of processor as Oracle's free server, starts the production stack and runs `scripts/check-prod.sh` against it. Both run on every push to GitHub.
 
 ## Dependency and security scan
 

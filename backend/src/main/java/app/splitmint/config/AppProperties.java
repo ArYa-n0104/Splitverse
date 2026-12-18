@@ -10,5 +10,7 @@ public record AppProperties(
         String encryptionKey,
         boolean secureCookies,
         String uploadDir,
-        boolean devMode) {
+        boolean devMode,
+        /** With mail switched off, write each email to the server log so the owner can pass links on by hand. */
+        boolean mailLog) {
 }

@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -20,13 +21,13 @@ export default function FriendsPage() {
     <div className="stack">
       <h1>People</h1>
       <div className="card">
-        <h3>Add someone</h3>
+        <h3>{t('Add someone')}</h3>
         <p className="muted small">If they're not on Splitmint yet, they get a one-time email invite.</p>
         <ErrorBox error={error} />
         <form className="row wrap" onSubmit={(e) => { e.preventDefault(); add.mutate(); }}>
           <input className="grow" placeholder="Name" aria-label="Name" value={name} onChange={(e) => setName(e.target.value)} />
           <input className="grow" type="email" placeholder="email@example.com" aria-label="Email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-          <button className="btn" disabled={add.isPending}>Add</button>
+          <button className="btn" disabled={add.isPending}>{t('Add')}</button>
         </form>
       </div>
       <div className="card flush">

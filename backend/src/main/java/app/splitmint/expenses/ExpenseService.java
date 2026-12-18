@@ -24,10 +24,13 @@ import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.json.JsonMapper;
 
 @Service
 public class ExpenseService {
+    private final app.splitmint.groups.BudgetService budgets;
     public static final int PAGE_SIZE = 30;
+    private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final JdbcClient jdbc;
     private final Access access;
@@ -35,7 +38,9 @@ public class ExpenseService {
     private final ActivityService activity;
     private final ReceiptStorage storage;
 
-    public ExpenseService(JdbcClient jdbc, Access access, UserRepository users, ActivityService activity, ReceiptStorage storage) {
+    public ExpenseService(JdbcClient jdbc, Access access, UserRepository users, ActivityService activity, ReceiptStorage storage,
+                          app.splitmint.groups.BudgetService budgets) {
+        this.budgets = budgets;
         this.jdbc = jdbc;
         this.access = access;
         this.users = users;
@@ -46,13 +51,13 @@ public class ExpenseService {
     record Row(UUID id, UUID groupId, String kind, String description, String category, String currency, long totalMinor,
                String splitType, LocalDate expenseDate, String notes, String repeatInterval, LocalDate nextRepeatOn,
                UUID recurringSourceId, UUID receiptId, UUID createdBy, OffsetDateTime createdAt, OffsetDateTime updatedAt,
-               OffsetDateTime deletedAt, long version) {}
+               OffsetDateTime deletedAt, long version, String paymentMethod, String paymentStatus) {}
 
     private record Validated(String description, String category, String currency, long total, LocalDate date, String notes,
                              SplitType type, Repeat repeat, Map<UUID, Long> paid, Map<UUID, Long> owed, Map<UUID, Long> inputs) {}
 
     private static final String COLS = "id, group_id, kind, description, category, currency, total_minor, split_type, expense_date, notes, "
-            + "repeat_interval, next_repeat_on, recurring_source_id, receipt_id, created_by, created_at, updated_at, deleted_at, version";
+            + "repeat_interval, next_repeat_on, recurring_source_id, receipt_id, created_by, created_at, updated_at, deleted_at, version, payment_method, payment_status";
 
     // ------------------------------------------------------------------ reads
 
@@ -95,7 +100,8 @@ public class ExpenseService {
         return new ExpenseDetail(e.id(), e.kind(), e.description(), e.category(), e.currency(), e.totalMinor(), e.expenseDate(),
                 e.notes(), SplitType.valueOf(e.splitType()), e.groupId(), groupName(e.groupId()), payers, shares,
                 e.repeatInterval(), e.nextRepeatOn(), e.recurringSourceId(), receipt, comments, e.createdBy(),
-                e.createdAt(), e.updatedAt(), e.deletedAt(), e.version(), users.summaries(ids));
+                e.createdAt(), e.updatedAt(), e.deletedAt(), e.version(), users.summaries(ids),
+                e.paymentMethod(), e.paymentStatus(), openChange(me, id));
     }
 
     /** Lists expenses visible to me, optionally only one group's, or only ones shared with one person. */
@@ -136,7 +142,7 @@ public class ExpenseService {
                        COALESCE((SELECT amount_minor FROM expense_shares WHERE expense_id = e.id AND user_id = :me), 0) AS my_owed,
                        e.receipt_id IS NOT NULL AS has_receipt,
                        (SELECT count(*) FROM comments c WHERE c.expense_id = e.id AND c.deleted_at IS NULL) AS comment_count,
-                       e.repeat_interval AS repeat, e.deleted_at
+                       e.repeat_interval AS repeat, e.deleted_at, e.payment_status
                 FROM expenses e LEFT JOIN expense_groups g ON g.id = e.group_id
                 WHERE %s
                 ORDER BY e.expense_date DESC, e.created_at DESC
@@ -160,7 +166,7 @@ public class ExpenseService {
             List<UUID> pay = payers.getOrDefault(s.id(), List.of());
             people.addAll(pay);
             out.add(new ExpenseSummary(s.id(), s.kind(), s.description(), s.category(), s.currency(), s.totalMinor(), s.date(),
-                    s.groupId(), s.groupName(), pay, s.myPaid(), s.myOwed(), s.hasReceipt(), s.commentCount(), s.repeat(), s.deletedAt()));
+                    s.groupId(), s.groupName(), pay, s.myPaid(), s.myOwed(), s.hasReceipt(), s.commentCount(), s.repeat(), s.deletedAt(), s.paymentStatus()));
         }
         // Payments name the receiver too.
         jdbc.sql("SELECT expense_id, user_id FROM expense_shares WHERE expense_id IN (:ids)").param("ids", ids)
@@ -175,11 +181,13 @@ public class ExpenseService {
         UUID id = UUID.randomUUID();
         Validated v = validate(me, r, id);
         insert(id, r.groupId(), "EXPENSE", v, me, null);
+        revision(id, "ADDED", me, null, describe(snap(v)));
         if (idemKey != null)
             jdbc.sql("INSERT INTO idempotency_keys(user_id, idem_key, expense_id) VALUES (?,?,?)").params(me, idemKey, id).update();
         activity.record(me, "EXPENSE_ADDED", r.groupId(), id,
                 name(me) + " added \"" + v.description() + "\" (" + Currencies.format(v.currency(), v.total()) + ")" + inGroup(r.groupId()),
                 audience(r.groupId(), v));
+        budgets.check(me, r.groupId());
         return id;
     }
 
@@ -187,41 +195,81 @@ public class ExpenseService {
         return jdbc.sql("SELECT expense_id FROM idempotency_keys WHERE user_id = ? AND idem_key = ?").params(me, key).query(UUID.class).optional();
     }
 
+    /**
+     * Edits an expense. Returns the change request instead when the table asks for edits to be
+     * approved; the expense itself then stays as it was until someone else who is affected approves.
+     */
     @Transactional
-    public void update(UUID me, UUID id, ExpenseRequest r) {
+    public PendingChange update(UUID me, UUID id, ExpenseRequest r) {
         Row e = loadVisible(me, id);
         if (e.deletedAt() != null) throw ApiException.conflict("deleted", "Restore this expense before editing it");
         if ("PAYMENT".equals(e.kind())) throw ApiException.badRequest("is_payment", "Payments can be deleted and recorded again, not edited");
         if (!java.util.Objects.equals(e.groupId(), r.groupId()))
             throw ApiException.badRequest("group_change", "An expense can't be moved to another group");
         if (r.version() == null) throw ApiException.badRequest("version_required", "Missing version");
+        if (r.version() != e.version()) throw stale();
+        requireNoOpenChange(id);
         Validated v = validate(me, r, id);
+        Snap before = snap(id);
+        List<String> changes = diff(before, snap(v));
+        if (changes.isEmpty()) return null;
+        Set<UUID> affected = new LinkedHashSet<>(before.paid().keySet());
+        affected.addAll(before.owed().keySet());
+        affected.addAll(v.paid().keySet());
+        affected.addAll(v.owed().keySet());
+        if (needsApproval(e.groupId(), me, affected)) {
+            String payload = JSON.writeValueAsString(r);
+            return requestChange(me, e, "EDIT", payload, changes);
+        }
+        applyUpdate(me, e, r.version(), v, before, changes, null);
+        return null;
+    }
+
+    private void applyUpdate(UUID actor, Row e, long version, Validated v, Snap before, List<String> changes, UUID approvedBy) {
+        UUID id = e.id();
         int n = jdbc.sql("""
                 UPDATE expenses SET description = ?, category = ?, currency = ?, total_minor = ?, split_type = ?, expense_date = ?,
                        notes = ?, repeat_interval = ?, next_repeat_on = ?, updated_at = now(), version = version + 1
                 WHERE id = ? AND version = ?""")
                 .params(v.description(), v.category(), v.currency(), v.total(), v.type().name(), v.date(), v.notes(),
-                        v.repeat().name(), nextRepeat(v.repeat(), v.date()), id, r.version())
+                        v.repeat().name(), nextRepeat(v.repeat(), v.date()), id, version)
                 .update();
-        if (n == 0) throw ApiException.conflict("stale_version", "Someone else changed this expense a moment ago. Reload to see their changes.");
+        if (n == 0) throw stale();
+        Set<UUID> before_ = new LinkedHashSet<>(before.paid().keySet());
+        before_.addAll(before.owed().keySet());
         jdbc.sql("DELETE FROM expense_payers WHERE expense_id = ?").param(id).update();
         jdbc.sql("DELETE FROM expense_shares WHERE expense_id = ?").param(id).update();
         insertLines(id, v);
         writeLedger(id);
-        activity.record(me, "EXPENSE_UPDATED", e.groupId(), id,
-                name(me) + " updated \"" + v.description() + "\" (" + Currencies.format(v.currency(), v.total()) + ")" + inGroup(e.groupId()),
-                audience(e.groupId(), v, participants(id)));
+        revision(id, "EDITED", actor, approvedBy, changes);
+        String by = approvedBy == null ? name(actor) : name(approvedBy) + " approved " + name(actor) + "'s change and";
+        activity.record(approvedBy == null ? actor : approvedBy, "EXPENSE_UPDATED", e.groupId(), id,
+                by + " changed \"" + v.description() + "\"" + inGroup(e.groupId()) + ": " + summary(changes),
+                audience(e.groupId(), v, before_));   // people taken out of the split hear about it too
+        budgets.check(actor, e.groupId());
     }
 
     @Transactional
-    public void delete(UUID me, UUID id) {
+    public PendingChange delete(UUID me, UUID id) {
         Row e = loadVisible(me, id);
-        if (e.deletedAt() != null) return;
+        if (e.deletedAt() != null) return null;
+        requireNoOpenChange(id);
+        if (needsApproval(e.groupId(), me, participants(id)))
+            return requestChange(me, e, "DELETE", null, List.of("Delete this " + ("PAYMENT".equals(e.kind()) ? "payment" : "expense")));
+        applyDelete(me, e, null);
+        return null;
+    }
+
+    private void applyDelete(UUID actor, Row e, UUID approvedBy) {
+        UUID id = e.id();
         Set<UUID> involved = participants(id);
         jdbc.sql("UPDATE expenses SET deleted_at = now(), version = version + 1 WHERE id = ?").param(id).update();
         writeLedger(id);
-        activity.record(me, "EXPENSE_DELETED", e.groupId(), id,
-                name(me) + " deleted \"" + e.description() + "\"" + inGroup(e.groupId()), audienceFor(e.groupId(), involved));
+        revision(id, "DELETED", actor, approvedBy, List.of("Deleted"));
+        String by = approvedBy == null ? name(actor) : name(approvedBy) + " approved " + name(actor) + "'s request and";
+        activity.record(approvedBy == null ? actor : approvedBy, "EXPENSE_DELETED", e.groupId(), id,
+                by + " deleted \"" + e.description() + "\"" + inGroup(e.groupId()), audienceFor(e.groupId(), involved));
+        budgets.check(actor, e.groupId());
     }
 
     @Transactional
@@ -236,8 +284,10 @@ public class ExpenseService {
         }
         jdbc.sql("UPDATE expenses SET deleted_at = NULL, version = version + 1 WHERE id = ?").param(id).update();
         writeLedger(id);
+        revision(id, "RESTORED", me, null, List.of("Restored"));
         activity.record(me, "EXPENSE_RESTORED", e.groupId(), id,
                 name(me) + " restored \"" + e.description() + "\"" + inGroup(e.groupId()), audienceFor(e.groupId(), involved));
+        budgets.check(me, e.groupId());
     }
 
     /** Settle up: a payment is an expense with one payer and one person who "owes" it, so it cancels the debt. */
@@ -261,14 +311,74 @@ public class ExpenseService {
         Validated v = new Validated("Payment", "general", currency, r.amountMinor(), date,
                 Validation.text(r.notes(), 1000, false, "note"), SplitType.EXACT, Repeat.NONE,
                 Map.of(r.fromUserId(), r.amountMinor()), Map.of(r.toUserId(), r.amountMinor()), Map.of(r.toUserId(), r.amountMinor()));
+        boolean upi = "UPI".equalsIgnoreCase(r.method());
+        if (r.method() != null && !upi && !"OTHER".equalsIgnoreCase(r.method()))
+            throw ApiException.badRequest("invalid_method", "Payment method must be UPI or OTHER");
+        if (upi) {
+            if (!"INR".equals(currency)) throw ApiException.badRequest("upi_inr_only", "UPI payments are in rupees only");
+            if (!me.equals(r.fromUserId())) throw ApiException.badRequest("upi_payer_only", "Only the person who paid can mark a UPI payment");
+        }
+        // A UPI payment is marked by the payer, and the app can't see the bank. It waits for the
+        // person who got the money to confirm it. A payment marked by the receiver counts at once.
+        String status = upi && !me.equals(r.toUserId()) ? "PENDING" : "CONFIRMED";
         UUID id = UUID.randomUUID();
         insert(id, r.groupId(), "PAYMENT", v, me, null);
+        jdbc.sql("UPDATE expenses SET payment_method = ?, payment_status = ? WHERE id = ?").params(upi ? "UPI" : "OTHER", status, id).update();
+        writeLedger(id);
+        revision(id, "ADDED", me, null, List.of(name(r.fromUserId()) + " paid " + name(r.toUserId()) + " "
+                + Currencies.format(currency, r.amountMinor()) + (upi ? " by UPI" : "")));
         if (idemKey != null)
             jdbc.sql("INSERT INTO idempotency_keys(user_id, idem_key, expense_id) VALUES (?,?,?)").params(me, idemKey, id).update();
-        activity.record(me, "PAYMENT_RECORDED", r.groupId(), id,
-                name(r.fromUserId()) + " paid " + name(r.toUserId()) + " " + Currencies.format(currency, r.amountMinor()) + inGroup(r.groupId()),
-                audience(r.groupId(), v));
+        String amount = Currencies.format(currency, r.amountMinor());
+        if ("PENDING".equals(status))
+            activity.record(me, "PAYMENT_PENDING", r.groupId(), id,
+                    name(r.fromUserId()) + " says they paid " + name(r.toUserId()) + " " + amount + " by UPI" + inGroup(r.groupId())
+                            + ". It counts once " + name(r.toUserId()) + " confirms it.",
+                    audience(r.groupId(), v));
+        else
+            activity.record(me, "PAYMENT_RECORDED", r.groupId(), id,
+                    name(r.fromUserId()) + " paid " + name(r.toUserId()) + " " + amount + inGroup(r.groupId()),
+                    audience(r.groupId(), v));
         return id;
+    }
+
+    /** Pending and disputed payments I sent or should confirm, newest first. */
+    public List<PendingPayment> pendingPayments(UUID me) {
+        return jdbc.sql("""
+                SELECT e.id, e.group_id, g.name AS group_name, e.currency, e.total_minor AS amount_minor, e.expense_date AS date,
+                       p.user_id AS from_user_id, s.user_id AS to_user_id, e.payment_status AS status, e.created_at,
+                       uf.display_name AS from_name, ut.display_name AS to_name
+                FROM expenses e
+                JOIN expense_payers p ON p.expense_id = e.id
+                JOIN expense_shares s ON s.expense_id = e.id
+                JOIN users uf ON uf.id = p.user_id
+                JOIN users ut ON ut.id = s.user_id
+                LEFT JOIN expense_groups g ON g.id = e.group_id
+                WHERE e.kind = 'PAYMENT' AND e.deleted_at IS NULL AND e.payment_status IN ('PENDING', 'DISPUTED')
+                  AND (p.user_id = :me OR s.user_id = :me)
+                ORDER BY e.created_at DESC LIMIT 50""")
+                .param("me", me).query(PendingPayment.class).list();
+    }
+
+    /** The person who got the money says it arrived (it now counts) or that it didn't (it stays out of balances). */
+    @Transactional
+    public void answerPayment(UUID me, UUID id, boolean arrived) {
+        Row e = loadVisible(me, id);
+        if (!"PAYMENT".equals(e.kind()) || e.deletedAt() != null) throw ApiException.notFound("Payment");
+        UUID to = lines("expense_shares", id).keySet().iterator().next();
+        UUID from = lines("expense_payers", id).keySet().iterator().next();
+        if (!me.equals(to)) throw ApiException.forbidden("Only the person who got the money can confirm it");
+        String want = arrived ? "CONFIRMED" : "DISPUTED";
+        if (want.equals(e.paymentStatus())) return;
+        if ("CONFIRMED".equals(e.paymentStatus()))
+            throw ApiException.conflict("already_confirmed", "This payment is already confirmed. Ask the payer to delete it if it was a mistake.");
+        jdbc.sql("UPDATE expenses SET payment_status = ?, version = version + 1, updated_at = now() WHERE id = ?").params(want, id).update();
+        writeLedger(id);
+        String amount = Currencies.format(e.currency(), e.totalMinor());
+        activity.record(me, arrived ? "PAYMENT_CONFIRMED" : "PAYMENT_DISPUTED", e.groupId(), id,
+                arrived ? name(me) + " confirmed getting " + amount + " from " + name(from) + inGroup(e.groupId())
+                        : name(me) + " says the " + amount + " UPI payment from " + name(from) + " didn't arrive" + inGroup(e.groupId()),
+                audienceFor(e.groupId(), Set.of(me, from)));
     }
 
     // ------------------------------------------------------------------ comments & receipts
@@ -356,6 +466,7 @@ public class ExpenseService {
                 SplitType.valueOf(t.splitType()), Repeat.NONE, paid, owed, inputs);
         UUID id = UUID.randomUUID();
         insert(id, t.groupId(), "EXPENSE", v, t.createdBy(), templateId);
+        revision(id, "ADDED", t.createdBy(), null, describe(snap(v)));
         jdbc.sql("UPDATE expenses SET next_repeat_on = ? WHERE id = ?").params(repeat.next(on), templateId).update();
         activity.record(t.createdBy(), "EXPENSE_REPEATED", t.groupId(), id,
                 "Repeating expense \"" + t.description() + "\" (" + Currencies.format(t.currency(), t.totalMinor()) + ") was added for " + on + inGroup(t.groupId()),
@@ -423,10 +534,11 @@ public class ExpenseService {
     private void insert(UUID id, UUID groupId, String kind, Validated v, UUID createdBy, UUID sourceId) {
         jdbc.sql("""
                 INSERT INTO expenses(id, group_id, kind, description, category, currency, total_minor, split_type, expense_date,
-                                     notes, repeat_interval, next_repeat_on, recurring_source_id, created_by)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""")
+                                     notes, repeat_interval, next_repeat_on, recurring_source_id, created_by, payment_method, payment_status)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""")
                 .params(id, groupId, kind, v.description(), v.category(), v.currency(), v.total(), v.type().name(), v.date(),
-                        v.notes(), v.repeat().name(), nextRepeat(v.repeat(), v.date()), sourceId, createdBy)
+                        v.notes(), v.repeat().name(), nextRepeat(v.repeat(), v.date()), sourceId, createdBy,
+                        "PAYMENT".equals(kind) ? "OTHER" : null, "PAYMENT".equals(kind) ? "CONFIRMED" : null)
                 .update();
         insertLines(id, v);
         writeLedger(id);
@@ -443,6 +555,8 @@ public class ExpenseService {
         jdbc.sql("DELETE FROM ledger_entries WHERE expense_id = ?").param(id).update();
         Row e = find(id).orElseThrow();
         if (e.deletedAt() != null) return;
+        // A payment only moves balances once the person who got the money has confirmed it.
+        if (e.paymentStatus() != null && !"CONFIRMED".equals(e.paymentStatus())) return;
         for (PairwiseLedger.Edge edge : PairwiseLedger.edges(lines("expense_payers", id), lines("expense_shares", id))) {
             jdbc.sql("INSERT INTO ledger_entries(expense_id, group_id, debtor_id, creditor_id, currency, amount_minor) VALUES (?,?,?,?,?,?)")
                     .params(id, e.groupId(), edge.debtor(), edge.creditor(), e.currency(), edge.amount()).update();
@@ -483,4 +597,236 @@ public class ExpenseService {
     }
 
     private String inGroup(UUID groupId) { return groupId == null ? "" : " in " + groupName(groupId); }
+
+    /** Adds one row from an imported file: exact amounts, already validated by the importer. */
+    UUID insertImported(UUID me, UUID groupId, UUID batchId, boolean payment, String description, String category,
+                        String currency, LocalDate date, Map<UUID, Long> paid, Map<UUID, Long> owed) {
+        long total = paid.values().stream().mapToLong(Long::longValue).sum();
+        Map<UUID, Long> inputs = new LinkedHashMap<>(owed);
+        Validated v = new Validated(description, category, currency, total, date, null, SplitType.EXACT, Repeat.NONE, paid, owed, inputs);
+        UUID id = UUID.randomUUID();
+        insert(id, groupId, payment ? "PAYMENT" : "EXPENSE", v, me, null);
+        jdbc.sql("UPDATE expenses SET import_batch_id = ? WHERE id = ?").params(batchId, id).update();
+        revision(id, "IMPORTED", me, null, payment
+                ? List.of(people(currency, paid) + " paid " + people(currency, owed), "Imported from a Splitwise export")
+                : List.of(Currencies.format(currency, total) + ", paid by " + people(currency, paid),
+                          "Owed: " + people(currency, owed), "Imported from a Splitwise export"));
+        return id;
+    }
+
+    // ------------------------------------------------------------------ history and approvals
+
+    record Snap(String description, String category, String currency, long total, LocalDate date, String notes,
+                String splitType, Map<UUID, Long> paid, Map<UUID, Long> owed) {}
+
+    private Snap snap(UUID id) {
+        Row e = find(id).orElseThrow();
+        return new Snap(e.description(), e.category(), e.currency(), e.totalMinor(), e.expenseDate(), e.notes(), e.splitType(),
+                lines("expense_payers", id), lines("expense_shares", id));
+    }
+
+    private static Snap snap(Validated v) {
+        return new Snap(v.description(), v.category(), v.currency(), v.total(), v.date(), v.notes(), v.type().name(), v.paid(), v.owed());
+    }
+
+    private static ApiException stale() {
+        return ApiException.conflict("stale_version", "Someone else changed this expense a moment ago. Reload to see their changes.");
+    }
+
+    /** The lines shown for a new expense in its history. */
+    List<String> describe(Snap s) {
+        List<String> out = new ArrayList<>();
+        out.add(Currencies.format(s.currency(), s.total()) + ", paid by " + people(s.currency(), s.paid()));
+        out.add("Split " + splitWord(s.splitType()) + ": " + people(s.currency(), s.owed()));
+        return out;
+    }
+
+    /** Plain-words differences between two versions of an expense, e.g. "Amount: ₹600.00 → ₹900.00". */
+    List<String> diff(Snap a, Snap b) {
+        List<String> out = new ArrayList<>();
+        if (!a.description().equals(b.description())) out.add("Description: \"" + a.description() + "\" → \"" + b.description() + "\"");
+        if (a.total() != b.total() || !a.currency().equals(b.currency()))
+            out.add("Amount: " + Currencies.format(a.currency(), a.total()) + " → " + Currencies.format(b.currency(), b.total()));
+        if (!a.date().equals(b.date())) out.add("Date: " + a.date() + " → " + b.date());
+        if (!a.category().equals(b.category())) out.add("Category: " + a.category() + " → " + b.category());
+        if (!java.util.Objects.equals(blankToNull(a.notes()), blankToNull(b.notes()))) out.add("Notes changed");
+        if (!a.splitType().equals(b.splitType())) out.add("Split: " + splitWord(a.splitType()) + " → " + splitWord(b.splitType()));
+        // One payer who paid the whole amount before and after: the amount line already says it.
+        boolean samePayer = a.paid().size() == 1 && a.paid().keySet().equals(b.paid().keySet());
+        if (!samePayer && (!a.paid().equals(b.paid()) || !a.currency().equals(b.currency())))
+            out.add("Paid by: " + people(a.currency(), a.paid()) + " → " + people(b.currency(), b.paid()));
+        Set<UUID> all = new LinkedHashSet<>(a.owed().keySet());
+        all.addAll(b.owed().keySet());
+        for (UUID u : all) {
+            Long x = a.owed().get(u), y = b.owed().get(u);
+            if (x == null) out.add(name(u) + " added to the split (" + Currencies.format(b.currency(), y) + ")");
+            else if (y == null) out.add(name(u) + " taken out of the split");
+            else if (!x.equals(y) || !a.currency().equals(b.currency()))
+                out.add(name(u) + "'s share: " + Currencies.format(a.currency(), x) + " → " + Currencies.format(b.currency(), y));
+        }
+        return out;
+    }
+
+    private static String blankToNull(String s) { return s == null || s.isBlank() ? null : s; }
+
+    private static String splitWord(String t) {
+        return switch (t) {
+            case "EQUAL" -> "equally";
+            case "EXACT" -> "by exact amounts";
+            case "PERCENT" -> "by percentages";
+            case "SHARES" -> "by shares";
+            case "ADJUSTMENT" -> "with adjustments";
+            default -> t.toLowerCase();
+        };
+    }
+
+    private String people(String currency, Map<UUID, Long> m) {
+        List<String> parts = new ArrayList<>();
+        m.forEach((u, v) -> parts.add(name(u) + " " + Currencies.format(currency, v)));
+        return String.join(", ", parts);
+    }
+
+    private static String summary(List<String> changes) {
+        if (changes.size() <= 3) return String.join("; ", changes);
+        return String.join("; ", changes.subList(0, 3)) + "; and " + (changes.size() - 3) + " more";
+    }
+
+    void revision(UUID id, String action, UUID by, UUID approvedBy, List<String> changes) {
+        jdbc.sql("""
+                INSERT INTO expense_revisions(expense_id, version, action, changed_by, approved_by, changes)
+                SELECT id, version, ?, ?, ?, ? FROM expenses WHERE id = ?""")
+                .params(action, by, approvedBy, String.join("\n", changes), id).update();
+    }
+
+    public History history(UUID me, UUID id) {
+        loadVisible(me, id);
+        record H(long version, String action, UUID changedBy, UUID approvedBy, OffsetDateTime changedAt, String changes) {}
+        List<HistoryEntry> entries = new ArrayList<>();
+        Set<UUID> ids = new LinkedHashSet<>();
+        jdbc.sql("SELECT version, action, changed_by, approved_by, changed_at, changes FROM expense_revisions WHERE expense_id = ? ORDER BY id DESC")
+                .param(id).query(H.class).list().forEach(h -> {
+                    entries.add(new HistoryEntry(h.version(), h.action(), h.changedBy(), h.approvedBy(), h.changedAt(), List.of(h.changes().split("\n"))));
+                    ids.add(h.changedBy());
+                    if (h.approvedBy() != null) ids.add(h.approvedBy());
+                });
+        return new History(entries, users.summaries(ids));
+    }
+
+    private boolean editApproval(UUID groupId) {
+        return groupId != null && jdbc.sql("SELECT edit_approval FROM expense_groups WHERE id = ?").param(groupId).query(Boolean.class).single();
+    }
+
+    /** Who may approve a change: other current members who are in the expense (before or after), plus the table's owner. */
+    private Set<UUID> approvers(UUID groupId, UUID requester, Set<UUID> affected) {
+        Set<UUID> members = new java.util.HashSet<>(access.groupMemberIds(groupId));
+        Set<UUID> s = new LinkedHashSet<>();
+        for (UUID u : affected) if (members.contains(u)) s.add(u);
+        UUID owner = jdbc.sql("SELECT created_by FROM expense_groups WHERE id = ?").param(groupId).query(UUID.class).single();
+        if (members.contains(owner)) s.add(owner);
+        s.remove(requester);
+        return s;
+    }
+
+    private boolean needsApproval(UUID groupId, UUID me, Set<UUID> affected) {
+        return editApproval(groupId) && !approvers(groupId, me, affected).isEmpty();
+    }
+
+    private void requireNoOpenChange(UUID id) {
+        boolean open = jdbc.sql("SELECT EXISTS (SELECT 1 FROM expense_change_requests WHERE expense_id = ? AND status = 'PENDING')")
+                .param(id).query(Boolean.class).single();
+        if (open) throw ApiException.conflict("change_pending", "A change to this expense is waiting for approval. Approve, turn down or cancel it first.");
+    }
+
+    private PendingChange requestChange(UUID me, Row e, String kind, String payload, List<String> changes) {
+        UUID rid = UUID.randomUUID();
+        jdbc.sql("""
+                INSERT INTO expense_change_requests(id, expense_id, group_id, kind, payload, base_version, changes, requested_by)
+                VALUES (?,?,?,?,?::jsonb,?,?,?)""")
+                .params(rid, e.id(), e.groupId(), kind, payload, e.version(), String.join("\n", changes), me).update();
+        String what = "DELETE".equals(kind) ? "delete \"" + e.description() + "\"" : "change \"" + e.description() + "\": " + summary(changes);
+        activity.record(me, "CHANGE_REQUESTED", e.groupId(), e.id(),
+                name(me) + " asked to " + what + inGroup(e.groupId()) + ". Someone else in it needs to approve.",
+                access.groupMemberIds(e.groupId()));
+        return openChange(me, e.id());
+    }
+
+    private record CR(UUID id, UUID expenseId, UUID groupId, String kind, String payload, long baseVersion, String changes,
+                      UUID requestedBy, OffsetDateTime requestedAt, String status) {}
+
+    private static final String CR_COLS = "id, expense_id, group_id, kind, payload::text AS payload, base_version, changes, requested_by, requested_at, status";
+
+    private PendingChange toPending(UUID me, CR c, String description) {
+        Set<UUID> affected = participants(c.expenseId());
+        if (c.payload() != null) {
+            ExpenseRequest r = JSON.readValue(c.payload(), ExpenseRequest.class);
+            r.payers().forEach(p -> affected.add(p.userId()));
+            r.shares().forEach(x -> affected.add(x.userId()));
+        }
+        boolean canDecide = approvers(c.groupId(), c.requestedBy(), affected).contains(me);
+        return new PendingChange(c.id(), c.expenseId(), description, c.kind(), c.requestedBy(), c.requestedAt(),
+                List.of(c.changes().split("\n")), canDecide, me.equals(c.requestedBy()));
+    }
+
+    private PendingChange openChange(UUID me, UUID expenseId) {
+        return jdbc.sql("SELECT " + CR_COLS + " FROM expense_change_requests WHERE expense_id = ? AND status = 'PENDING'")
+                .param(expenseId).query(CR.class).optional()
+                .map(c -> toPending(me, c, find(expenseId).orElseThrow().description())).orElse(null);
+    }
+
+    /** Open change requests in a table. */
+    public ChangeList changes(UUID me, UUID groupId) {
+        access.requireGroupMember(groupId, me);
+        List<PendingChange> out = new ArrayList<>();
+        Set<UUID> ids = new LinkedHashSet<>();
+        jdbc.sql("SELECT " + CR_COLS + " FROM expense_change_requests WHERE group_id = ? AND status = 'PENDING' ORDER BY requested_at")
+                .param(groupId).query(CR.class).list().forEach(c -> {
+                    out.add(toPending(me, c, find(c.expenseId()).orElseThrow().description()));
+                    ids.add(c.requestedBy());
+                });
+        return new ChangeList(out, users.summaries(ids));
+    }
+
+    /**
+     * Approve or turn down a change request. The person who asked can only cancel it.
+     * Returns the request's new status; STALE means the expense changed after it was asked for.
+     */
+    @Transactional
+    public String decide(UUID me, UUID requestId, boolean approve) {
+        CR c = jdbc.sql("SELECT " + CR_COLS + " FROM expense_change_requests WHERE id = ? FOR UPDATE").param(requestId)
+                .query(CR.class).optional().orElseThrow(() -> ApiException.notFound("Change"));
+        Row e = loadVisible(me, c.expenseId());
+        if (!"PENDING".equals(c.status())) throw ApiException.conflict("already_decided", "This change was already dealt with");
+        String status;
+        if (me.equals(c.requestedBy())) {
+            if (approve) throw ApiException.forbidden("Someone else needs to approve your change");
+            status = "CANCELLED";
+        } else {
+            if (!toPending(me, c, e.description()).canDecide())
+                throw ApiException.forbidden("Only someone in this expense, or the table's owner, can approve changes to it");
+            if (!approve) status = "REJECTED";
+            else if (e.version() != c.baseVersion() || e.deletedAt() != null) status = "STALE";
+            else status = "APPROVED";
+        }
+        jdbc.sql("UPDATE expense_change_requests SET status = ?, decided_by = ?, decided_at = now() WHERE id = ?")
+                .params(status, me, requestId).update();
+        switch (status) {
+            case "APPROVED" -> {
+                if ("DELETE".equals(c.kind())) applyDelete(c.requestedBy(), e, me);
+                else {
+                    ExpenseRequest r = JSON.readValue(c.payload(), ExpenseRequest.class);
+                    Validated v = validate(c.requestedBy(), r, e.id());
+                    Snap before = snap(e.id());
+                    applyUpdate(c.requestedBy(), e, c.baseVersion(), v, before, diff(before, snap(v)), me);
+                }
+            }
+            case "REJECTED" -> activity.record(me, "CHANGE_REJECTED", e.groupId(), e.id(),
+                    name(me) + " turned down " + name(c.requestedBy()) + "'s change to \"" + e.description() + "\"" + inGroup(e.groupId()),
+                    access.groupMemberIds(e.groupId()));
+            case "CANCELLED" -> activity.record(me, "CHANGE_CANCELLED", e.groupId(), e.id(),
+                    name(me) + " cancelled their change to \"" + e.description() + "\"" + inGroup(e.groupId()),
+                    access.groupMemberIds(e.groupId()));
+            default -> { }
+        }
+        return status;
+    }
 }

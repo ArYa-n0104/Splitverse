@@ -25,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class GroupService {
+    private final BudgetService budgets;
     static final Set<String> KINDS = Set.of("HOME", "TRIP", "COUPLE", "WORK", "OTHER");
     private final JdbcClient jdbc;
     private final Access access;
@@ -34,7 +35,8 @@ public class GroupService {
     private final ActivityService activity;
 
     public GroupService(JdbcClient jdbc, Access access, PeopleService people, UserRepository users,
-                        BalanceService balances, ActivityService activity) {
+                        BalanceService balances, ActivityService activity, BudgetService budgets) {
+        this.budgets = budgets;
         this.jdbc = jdbc;
         this.access = access;
         this.people = people;
@@ -45,13 +47,13 @@ public class GroupService {
 
     public record NewMember(String email, String name) {}
     public record GroupRow(UUID id, String name, String kind, String defaultCurrency, boolean simplifyDebts,
-                           UUID createdBy, OffsetDateTime createdAt) {}
+                           UUID createdBy, OffsetDateTime createdAt, boolean editApproval) {}
     public record GroupListItem(UUID id, String name, String kind, String defaultCurrency, int memberCount,
                                 List<BalanceService.Amount> myBalance) {}
     public record Member(UUID userId, String role) {}
     public record GroupDetail(GroupRow group, List<Member> members, List<UserSummary> people,
                               List<BalanceService.Debt> debts, Map<String, Map<UUID, Long>> net,
-                              List<BalanceService.Amount> myBalance, boolean iAmOwner) {}
+                              List<BalanceService.Amount> myBalance, boolean iAmOwner, BudgetService.Budget budget) {}
 
     @Transactional
     public UUID create(UUID me, String rawName, String kind, String currency, List<NewMember> members) {
@@ -97,12 +99,18 @@ public class GroupService {
         members.forEach(m -> ids.add(m.userId()));
         debts.forEach(d -> { ids.add(d.from()); ids.add(d.to()); });
         net.values().forEach(m -> ids.addAll(m.keySet()));   // includes people who left with history
-        return new GroupDetail(g, members, users.summaries(ids), debts, net, mine, access.isGroupOwner(id, me));
+        return new GroupDetail(g, members, users.summaries(ids), debts, net, mine, access.isGroupOwner(id, me), budgets.status(id));
     }
 
     @Transactional
-    public void update(UUID me, UUID id, String rawName, String kind, String currency, Boolean simplify) {
+    public void update(UUID me, UUID id, String rawName, String kind, String currency, Boolean simplify, Boolean editApproval) {
         access.requireGroupMember(id, me);
+        if (editApproval != null && editApproval != row(id).editApproval()) {
+            // A safeguard any member could switch off would protect nobody, so only the owner changes it.
+            if (!access.isGroupOwner(id, me))
+                throw ApiException.forbidden("Only the person who made this table can change whether edits need approval");
+            jdbc.sql("UPDATE expense_groups SET edit_approval = ? WHERE id = ?").params(editApproval, id).update();
+        }
         String name = Validation.text(rawName, 80, false, "group name");
         String k = kind == null ? null : kind.toUpperCase();
         if (k != null && !KINDS.contains(k)) throw ApiException.badRequest("invalid_kind", "Unknown group type");
@@ -207,7 +215,7 @@ public class GroupService {
     }
 
     GroupRow row(UUID id) {
-        return jdbc.sql("SELECT id, name, kind, default_currency, simplify_debts, created_by, created_at FROM expense_groups WHERE id = ?")
+        return jdbc.sql("SELECT id, name, kind, default_currency, simplify_debts, created_by, created_at, edit_approval FROM expense_groups WHERE id = ?")
                 .param(id).query(GroupRow.class).single();
     }
 }

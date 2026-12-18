@@ -23,6 +23,13 @@ spring:
     port: ${MAIL_PORT:1025}
     username: ${MAIL_USER:}
     password: ${MAIL_PASSWORD:}
+    properties:
+      mail.smtp.auth: ${MAIL_SMTP_AUTH:false}
+      mail.smtp.starttls.enable: ${MAIL_STARTTLS:false}
+      mail.smtp.starttls.required: ${MAIL_STARTTLS:false}
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
   jackson:
     default-property-inclusion: non_null
 
@@ -55,6 +62,7 @@ splitmint:
   base-url: ${APP_BASE_URL:http://localhost:8080}
   mail-from: ${MAIL_FROM:Splitmint <no-reply@splitmint.local>}
   mail-enabled: ${MAIL_ENABLED:true}
+  mail-log: ${MAIL_LOG:false}
   # 32 random bytes, base64. Encrypts TOTP secrets at rest. Required outside dev.
   encryption-key: ${APP_ENCRYPTION_KEY:}
   secure-cookies: ${SECURE_COOKIES:false}

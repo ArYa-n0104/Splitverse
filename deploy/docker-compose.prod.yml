@@ -1,0 +1,149 @@
+# Splitmint on one small server (made for an Oracle Cloud Always Free Ampere A1 VM: arm64, 2 OCPUs, 12 GB).
+# Everything runs here; only Caddy is reachable from the internet, on ports 80 and 443.
+#   caddy   gets and renews a free HTTPS certificate for $DOMAIN, forwards to the app
+#   app     Splitmint (built on this server, so it matches its CPU: arm64 on Ampere, amd64 elsewhere)
+#   db      Postgres 16, private network only
+#   cache   Valkey (Redis-compatible), private network only
+#   s3      SeaweedFS for receipt photos, private network only
+#   backup  copies the database and receipts into deploy/backups every night, keeps 14 days
+# Start:  docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env up -d --build
+# DEPLOY.md walks through it step by step; deploy/setup.sh does it for you on a fresh server.
+name: splitmint
+
+x-logs: &logs
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    <<: *logs
+    restart: unless-stopped
+    depends_on: [app]
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in deploy/.env}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in deploy/.env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [edge]
+
+  app:
+    build: ..
+    image: splitmint-app:local
+    <<: *logs
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+      cache: { condition: service_healthy }
+      s3: { condition: service_healthy }
+    mem_limit: 2g
+    environment:
+      JAVA_OPTS: "-XX:MaxRAMPercentage=70"
+      DB_URL: jdbc:postgresql://db:5432/splitmint
+      DB_USER: splitmint
+      DB_PASSWORD: ${DB_PASSWORD:?run deploy/setup.sh first}
+      APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:?run deploy/setup.sh first}
+      APP_BASE_URL: https://${DOMAIN}
+      # The app sits behind Caddy: trust its X-Forwarded-* headers and only send cookies over HTTPS.
+      SECURE_COOKIES: "true"
+      FORWARD_HEADERS: native
+      REDIS_URL: redis://cache:6379
+      S3_BUCKET: splitmint-receipts
+      S3_ENDPOINT: http://s3:8333
+      S3_ACCESS_KEY: splitmint
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?run deploy/setup.sh first}
+      S3_PATH_STYLE: "true"
+      S3_CREATE_BUCKET: "true"
+      S3_ENCRYPT: "false"
+      # Email: off by default. To send real email, fill in a free SMTP service in deploy/.env (DEPLOY.md, step 7).
+      MAIL_ENABLED: ${MAIL_ENABLED:-false}
+      # While email is off, each email goes to the app's log instead; deploy/mail-log.sh shows them.
+      MAIL_LOG: "true"
+      MAIL_HOST: ${MAIL_HOST:-localhost}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USER: ${MAIL_USER:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_SMTP_AUTH: ${MAIL_SMTP_AUTH:-false}
+      MAIL_STARTTLS: ${MAIL_STARTTLS:-false}
+      MAIL_FROM: ${MAIL_FROM:-Splitmint <no-reply@localhost>}
+    networks: [edge, internal]
+
+  db:
+    image: postgres:16-alpine
+    <<: *logs
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: splitmint
+      POSTGRES_USER: splitmint
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?run deploy/setup.sh first}
+    volumes: [dbdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U splitmint -d splitmint"]
+      interval: 5s
+      retries: 20
+    networks: [internal]
+
+  cache:
+    image: valkey/valkey:8-alpine
+    <<: *logs
+    restart: unless-stopped
+    command: ["valkey-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb", "--maxmemory-policy", "volatile-ttl"]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      retries: 10
+    networks: [internal]
+
+  s3:
+    image: chrislusf/seaweedfs:latest
+    <<: *logs
+    restart: unless-stopped
+    environment:
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?run deploy/setup.sh first}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        umask 077
+        printf '{"identities":[{"name":"splitmint","credentials":[{"accessKey":"splitmint","secretKey":"%s"}],"actions":["Read","Write","List","Admin"]}]}' "$$S3_SECRET_KEY" > /tmp/s3.json
+        exec weed server -dir=/data -s3 -s3.config=/tmp/s3.json -s3.port=8333
+    volumes: [receipts:/data]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8333/healthz || wget -q -S -O /dev/null http://127.0.0.1:8333/ 2>&1 | grep -q 'HTTP/'"]
+      interval: 5s
+      retries: 30
+    networks: [internal]
+
+  backup:
+    image: postgres:16-alpine
+    <<: *logs
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      PGHOST: db
+      PGUSER: splitmint
+      PGDATABASE: splitmint
+      PGPASSWORD: ${DB_PASSWORD:?run deploy/setup.sh first}
+      KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      BACKUP_HOUR_UTC: ${BACKUP_HOUR_UTC:-21}
+    volumes:
+      - ./backup.sh:/backup.sh:ro
+      - ./backups:/backups
+      - receipts:/receipts:ro
+    entrypoint: ["/bin/sh", "/backup.sh"]
+    networks: [internal]
+
+networks:
+  edge: {}
+  # Not attached to the outside world at all: the database, cache and file store can't be reached from the internet.
+  internal: { internal: true }
+
+volumes:
+  dbdata:
+  receipts:
+  caddy_data:
+  caddy_config:

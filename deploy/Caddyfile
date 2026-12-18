@@ -1,0 +1,18 @@
+# Caddy gets a free Let's Encrypt certificate for {$DOMAIN} by itself and renews it.
+# It also sends plain http:// visitors to https://.
+{
+	email {$ACME_EMAIL}
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+	# Live updates (server-sent events) need responses passed on straight away.
+	reverse_proxy app:8080 {
+		flush_interval -1
+	}
+	header -Server
+	log {
+		output stdout
+		format console
+	}
+}

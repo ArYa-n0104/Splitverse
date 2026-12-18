@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { formatMoney } from '../lib/money';
 import { useCurrencies } from '../lib/hooks';
+import { t } from '../lib/i18n';
 
 export function Logo({ size = 34 }: { size?: number }) {
   // A coin cut into two halves that sit slightly apart: drawn for Splitmint, not borrowed from anyone.
@@ -32,14 +33,14 @@ export function Money({ minor, currency, signed, className }: { minor: number; c
 
 /** "you get back 12.00" / "you owe 4.50" / "settled up" across currencies. */
 export function BalanceLine({ amounts, who = 'you' }: { amounts: { currency: string; amount: number }[]; who?: string }) {
-  if (!amounts.length) return <span className="muted">settled up</span>;
+  if (!amounts.length) return <span className="muted">{t('settled up')}</span>;
   return (
     <span>
       {amounts.map((a, i) => (
         <span key={a.currency}>
           {i > 0 && ' · '}
           <span className={a.amount > 0 ? 'back' : 'owe'}>
-            {a.amount > 0 ? `${who === 'you' ? 'you get back' : who + ' owes you'} ` : `${who === 'you' ? 'you owe' : 'you owe ' + who} `}
+            {a.amount > 0 ? (who === 'you' ? t('you get back') : t('{name} owes you', { name: who })) : (who === 'you' ? t('you owe') : t('you owe {name}', { name: who }))}{' '}
           </span>
           <Money minor={a.amount} currency={a.currency} signed />
         </span>
@@ -50,18 +51,46 @@ export function BalanceLine({ amounts, who = 'you' }: { amounts: { currency: str
 
 export function Modal({ title, onClose, children, footer }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
+  const close = useRef(onClose);
+  close.current = onClose;
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    // Remember what had focus, keep Tab inside the dialog, and hand focus back when it closes.
+    const opener = document.activeElement as HTMLElement | null;
+    const focusable = () =>
+      Array.from(ref.current?.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])') ?? [])
+        .filter((el) => el.offsetParent !== null || el === document.activeElement);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        close.current();
+        return;
+      }
+      if (e.key !== 'Tab') return;
+      const els = focusable();
+      if (!els.length) return;
+      const first = els[0];
+      const last = els[els.length - 1];
+      if (e.shiftKey && (document.activeElement === first || !ref.current?.contains(document.activeElement))) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && (document.activeElement === last || !ref.current?.contains(document.activeElement))) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
     document.addEventListener('keydown', onKey);
-    ref.current?.querySelector<HTMLElement>('input, select, textarea, button')?.focus();
-    return () => document.removeEventListener('keydown', onKey);
-  }, [onClose]);
+    (ref.current?.querySelector<HTMLElement>('.body input, .body select, .body textarea, .body button') ?? focusable()[0])?.focus();
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      if (opener && document.contains(opener)) opener.focus();
+    };
+  }, []);
   return (
     <div className="backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label={title} ref={ref}>
+      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" ref={ref}>
         <header>
-          <h2>{title}</h2>
-          <button className="x" onClick={onClose} aria-label="Close">×</button>
+          <h2 id="modal-title">{title}</h2>
+          <button className="x" onClick={onClose} aria-label={t('Close')}>×</button>
         </header>
         <div className="body">{children}</div>
         {footer && <footer>{footer}</footer>}

@@ -5,11 +5,14 @@ import { errorText, get, patch, post, put } from '../lib/api';
 import { useCurrencies } from '../lib/hooks';
 import type { Me, SecurityEvent, SessionInfo } from '../lib/types';
 import { ErrorBox, Field, when } from '../components/ui';
+import { setPrefs, usePrefs, type Lang, type Theme } from '../lib/prefs';
+import { t } from '../lib/i18n';
 
 export default function SettingsPage({ me }: { me: Me }) {
   return (
     <div className="stack">
-      <h1>Settings</h1>
+      <h1>{t('Settings')}</h1>
+      <Appearance />
       <div className="grid2">
         <Profile me={me} />
         <Password />
@@ -21,6 +24,33 @@ export default function SettingsPage({ me }: { me: Me }) {
       <TwoFactor me={me} />
       <Sessions />
       <Events />
+    </div>
+  );
+}
+
+function Appearance() {
+  const { theme, lang } = usePrefs();
+  const themes: [Theme, string][] = [['system', t('Same as this device')], ['light', t('Light')], ['dark', t('Dark')]];
+  return (
+    <div className="card">
+      <h2>{t('Look and language')}</h2>
+      <p className="muted small">{t('These are saved on this device only.')}</p>
+      <div className="grid2">
+        <fieldset className="choices">
+          <legend>{t('Colours')}</legend>
+          {themes.map(([value, label]) => (
+            <label key={value} className="radio">
+              <input type="radio" name="theme" value={value} checked={theme === value} onChange={() => setPrefs({ theme: value })} /> {label}
+            </label>
+          ))}
+        </fieldset>
+        <Field label={t('Language')} hint={t('Messages written by the server, like errors and activity, stay in English for now.')}>
+          <select value={lang} onChange={(e) => setPrefs({ lang: e.target.value as Lang })}>
+            <option value="en" lang="en">English</option>
+            <option value="hi" lang="hi">हिन्दी (Hindi)</option>
+          </select>
+        </Field>
+      </div>
     </div>
   );
 }
@@ -52,7 +82,7 @@ function Profile({ me }: { me: Me }) {
   const f = useForm();
   return (
     <form className="card" onSubmit={(e) => { e.preventDefault(); f.run(async () => qc.setQueryData(['me'], await patch<Me>('/api/me', { displayName, defaultCurrency })), 'Saved'); }}>
-      <h2>Profile</h2>
+      <h2>{t('Profile')}</h2>
       {f.banner}
       <Field label="Name"><input value={displayName} onChange={(e) => setName(e.target.value)} maxLength={80} /></Field>
       <Field label="Email" hint="Your email is how people add you. It can't be changed yet."><input value={me.email} disabled /></Field>
@@ -79,7 +109,7 @@ function UpiCard({ me }: { me: Me }) {
   }
   return (
     <form className="card" onSubmit={(e) => { e.preventDefault(); save(upiId.trim()); }}>
-      <h2>UPI for settling up</h2>
+      <h2>{t('UPI for settling up')}</h2>
       {f.banner}
       <p className="muted small">
         Add your UPI ID and people who share a table with you get a "Pay with UPI" button and QR code when they settle up with you.
@@ -104,7 +134,7 @@ function ReminderCard({ me }: { me: Me }) {
   const f = useForm();
   return (
     <div className="card">
-      <h2>Reminders</h2>
+      <h2>{t('Reminders')}</h2>
       {f.banner}
       <p className="muted small">
         People you owe can send you a reminder, at most once a day each. It always shows in your Activity.
@@ -131,7 +161,7 @@ function Password() {
         setCur(''); setNew(''); qc.invalidateQueries({ queryKey: ['sessions'] });
       }
     }}>
-      <h2>Password</h2>
+      <h2>{t('Password')}</h2>
       {f.banner}
       <Field label="Current password"><input type="password" autoComplete="current-password" value={currentPassword} onChange={(e) => setCur(e.target.value)} /></Field>
       <Field label="New password" hint="At least 10 characters. Common passwords are refused."><input type="password" autoComplete="new-password" value={newPassword} onChange={(e) => setNew(e.target.value)} /></Field>
@@ -156,7 +186,7 @@ function TwoFactor({ me }: { me: Me }) {
 
   return (
     <div className="card">
-      <div className="spread"><h2>Two-step sign-in</h2><span className={`pill ${me.twoFactorEnabled ? 'back' : 'grey'}`}>{me.twoFactorEnabled ? 'On' : 'Off'}</span></div>
+      <div className="spread"><h2>{t('Two-step sign-in')}</h2><span className={`pill ${me.twoFactorEnabled ? 'back' : 'grey'}`}>{me.twoFactorEnabled ? 'On' : 'Off'}</span></div>
       {f.banner}
       {codes && (
         <div className="notice">
@@ -221,7 +251,7 @@ function Sessions() {
   const f = useForm();
   return (
     <div className="card">
-      <div className="spread"><h2>Where you're signed in</h2>
+      <div className="spread"><h2>{t('Where you\'re signed in')}</h2>
         <button className="btn sm danger" onClick={() => f.run(async () => { await post('/api/me/sessions/revoke-others'); qc.invalidateQueries({ queryKey: ['sessions'] }); }, 'Signed out everywhere else.')}>Sign out other devices</button>
       </div>
       {f.banner}

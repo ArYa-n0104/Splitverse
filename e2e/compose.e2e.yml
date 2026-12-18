@@ -1,0 +1,8 @@
+# Used only for the browser tests: they sign up many people from one machine in a few seconds,
+# which the normal per-IP limits would (rightly) slow down. Never use this in production.
+#   docker compose -f docker-compose.yml -f e2e/compose.e2e.yml up --build
+services:
+  app:
+    environment:
+      SPLITMINT_RATE_LIMIT_AUTH_PER_MINUTE: "200"
+      SPLITMINT_RATE_LIMIT_API_PER_MINUTE: "5000"

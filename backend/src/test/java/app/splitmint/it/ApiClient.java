@@ -38,6 +38,7 @@ class ApiClient {
     Res post(String path, Object body, Map<String, String> headers) { return call("POST", path, body, headers, true); }
     Res put(String path, Object body) { return call("PUT", path, body, Map.of(), true); }
     Res patch(String path, Object body) { return call("PATCH", path, body, Map.of(), true); }
+    Res delete(String path) { return call("DELETE", path, null, Map.of(), true); }
     Res postWithoutCsrf(String path, Object body) { return call("POST", path, body, Map.of(), false); }
 
     Res call(String method, String path, Object body, Map<String, String> headers, boolean csrf) {
@@ -55,9 +56,16 @@ class ApiClient {
     }
 
     Res upload(String path, String filename, String contentType, byte[] data) {
+        return upload(path, filename, contentType, data, Map.of());
+    }
+
+    Res upload(String path, String filename, String contentType, byte[] data, Map<String, String> fields) {
         try {
             String boundary = "----splitmint" + System.nanoTime();
             var out = new java.io.ByteArrayOutputStream();
+            for (var f : fields.entrySet())
+                out.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + f.getKey() + "\"\r\n\r\n"
+                        + f.getValue() + "\r\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
             out.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"" + filename
                     + "\"\r\nContent-Type: " + contentType + "\r\n\r\n").getBytes());
             out.write(data);

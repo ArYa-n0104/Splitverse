@@ -7,6 +7,8 @@ import { Avatar, BalanceLine, Empty, ErrorBox } from '../components/ui';
 import ExpenseFeed from '../components/ExpenseFeed';
 import SettleForm from '../components/SettleForm';
 import RemindButton from '../components/RemindButton';
+import { WhyButton } from '../components/Extras';
+import { t } from '../lib/i18n';
 
 export default function FriendPage({ me }: { me: Me }) {
   const { id = '' } = useParams();
@@ -47,7 +49,8 @@ export default function FriendPage({ me }: { me: Me }) {
           </div>
           <div className="row wrap">
             {f.balance.some((b) => b.amount > 0) && !f.user.invited && <RemindButton to={f.user.id} name={first} />}
-            <button className="btn ghost" onClick={() => setSettle(true)}>Settle up</button>
+            <WhyButton withId={f.user.id} name={f.user.displayName} label={t('Why this balance?')} />
+            <button className="btn ghost" onClick={() => setSettle(true)}>{t('Settle up')}</button>
             {f.friend && <button className="btn danger" onClick={unfriend}>Remove</button>}
           </div>
         </div>

@@ -6,7 +6,7 @@ import { useCurrencies } from '../lib/hooks';
 import { GROUP_KINDS, type GroupDetail, type GroupListItem } from '../lib/types';
 import { BalanceLine, Empty, ErrorBox, Field, Modal } from '../components/ui';
 
-export const KIND_ICON: Record<string, string> = { HOME: '🏠', TRIP: '🧳', COUPLE: '💞', WORK: '💼', OTHER: '🍽️' };
+export const KIND_ICON: Record<string, string> = { HOME: '🏠', TRIP: '🧳', COUPLE: '💞', WORK: '💼', OTHER: '🪙' };
 
 export default function GroupsPage() {
   const groups = useQuery({ queryKey: ['groups'], queryFn: () => get<GroupListItem[]>('/api/groups') });
@@ -20,7 +20,7 @@ export default function GroupsPage() {
           {groups.data?.map((g) => (
             <li key={g.id} className="link">
               <Link to={`/groups/${g.id}`} className="rowlink">
-                <span className="cat" aria-hidden="true">{KIND_ICON[g.kind] ?? '🍽️'}</span>
+                <span className="cat" aria-hidden="true">{KIND_ICON[g.kind] ?? '🪙'}</span>
                 <span className="grow">
                   <span className="title ellipsis">{g.name}</span>
                   <span className="muted small">{g.memberCount} people · {g.defaultCurrency}</span>

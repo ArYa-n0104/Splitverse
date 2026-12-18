@@ -10,8 +10,11 @@ import SettleForm from '../components/SettleForm';
 import { KIND_ICON } from './Groups';
 import RemindButton from '../components/RemindButton';
 import { InsightsView } from './Insights';
+import { BudgetBar, BudgetCard, ImportCard, PendingPayments, TableChanges, WhyButton } from '../components/Extras';
+import { t } from '../lib/i18n';
 
 type Tab = 'expenses' | 'balances' | 'insights' | 'people' | 'settings';
+const TAB_LABEL: Record<Tab, string> = { expenses: 'Expenses', balances: 'Balances', insights: 'Insights', people: 'People', settings: 'Settings' };
 
 export default function GroupPage({ me }: { me: Me }) {
   const { id = '' } = useParams();
@@ -20,8 +23,8 @@ export default function GroupPage({ me }: { me: Me }) {
   const [showDeleted, setShowDeleted] = useState(false);
   const g = useQuery({ queryKey: ['group', id], queryFn: () => get<GroupDetail>(`/api/groups/${id}`) });
 
-  if (g.isError) return <Empty title="Table not found"><p>It may have been deleted, or you're not at this table.</p></Empty>;
-  if (!g.data) return <div className="empty">Loading…</div>;
+  if (g.isError) return <Empty title={t('Table not found')}><p>{t('It may have been deleted, or you\'re not at this table.')}</p></Empty>;
+  if (!g.data) return <div className="empty">{t('Loading…')}</div>;
   const d = g.data;
 
   return (
@@ -29,36 +32,39 @@ export default function GroupPage({ me }: { me: Me }) {
       <div className="card">
         <div className="spread wrap">
           <div className="row">
-            <span className="cat" aria-hidden="true">{KIND_ICON[d.group.kind] ?? '🍽️'}</span>
+            <span className="cat" aria-hidden="true">{KIND_ICON[d.group.kind] ?? '🪙'}</span>
             <div>
               <h1 className="tight">{d.group.name}</h1>
-              <div className="muted small">{d.people.length} people · <BalanceLine amounts={d.myBalance} /></div>
+              <div className="muted small">{t('{n} people', { n: String(d.people.length) })} · <BalanceLine amounts={d.myBalance} /></div>
             </div>
           </div>
           <div className="row wrap">
-            <button className="btn ghost" onClick={() => setSettle('blank')}>Settle up</button>
-            <a className="btn ghost" href={`/api/groups/${id}/export.csv`} download>Export CSV</a>
+            <button className="btn ghost" onClick={() => setSettle('blank')}>{t('Settle up')}</button>
+            <a className="btn ghost" href={`/api/groups/${id}/export.csv`} download>{t('Export CSV')}</a>
           </div>
         </div>
+        <BudgetBar d={d} />
       </div>
 
       <div className="tabs" role="tablist">
-        {(['expenses', 'balances', 'insights', 'people', 'settings'] as Tab[]).map((t) => (
-          <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>
-            {t[0].toUpperCase() + t.slice(1)}
+        {(['expenses', 'balances', 'insights', 'people', 'settings'] as Tab[]).map((x) => (
+          <button key={x} role="tab" aria-selected={tab === x} className={tab === x ? 'on' : ''} onClick={() => setTab(x)}>
+            {t(TAB_LABEL[x])}
           </button>
         ))}
       </div>
 
+      {tab === 'expenses' && <TableChanges groupId={id} />}
       {tab === 'expenses' && (
         <div className="card flush">
           <div className="spread card-head">
-            <h2>Expenses</h2>
-            <label className="inline-check small"><input type="checkbox" checked={showDeleted} onChange={(e) => setShowDeleted(e.target.checked)} /> Show deleted</label>
+            <h2>{t('Expenses')}</h2>
+            <label className="inline-check small"><input type="checkbox" checked={showDeleted} onChange={(e) => setShowDeleted(e.target.checked)} /> {t('Show deleted')}</label>
           </div>
           <ExpenseFeed me={me} query={`groupId=${id}`} includeDeleted={showDeleted} />
         </div>
       )}
+      {tab === 'balances' && <PendingPayments me={me} people={d.people} groupId={id} />}
 
       {tab === 'balances' && <Balances d={d} me={me} onSettle={(x) => setSettle(x)} />}
       {tab === 'insights' && <InsightsView me={me} groupId={id} defaultCurrency={d.group.defaultCurrency} />}
@@ -77,8 +83,8 @@ function Balances({ d, me, onSettle }: { d: GroupDetail; me: Me; onSettle: (x: {
   return (
     <div className="grid2">
       <div className="card flush">
-        <h3 className="card-head">{d.group.simplifyDebts ? 'Fewest payments to settle' : 'Who owes whom'}</h3>
-        {!d.debts.length ? <Empty title="Everyone is square" /> : (
+        <h3 className="card-head">{d.group.simplifyDebts ? t('Fewest payments to settle') : t('Who owes whom')}</h3>
+        {!d.debts.length ? <Empty title={t('Everyone is square')} /> : (
           <ul className="list">
             {d.debts.map((x, i) => (
               <li key={i}>
@@ -91,8 +97,11 @@ function Balances({ d, me, onSettle }: { d: GroupDetail; me: Me; onSettle: (x: {
                   <RemindButton to={x.from} name={nameOf(d.people, x.from)} groupId={d.group.id} />
                 )}
                 {(x.from === me.id || x.to === me.id) && (
+                  <WhyButton withId={x.from === me.id ? x.to : x.from} name={nameOf(d.people, x.from === me.id ? x.to : x.from)} groupId={d.group.id} />
+                )}
+                {(x.from === me.id || x.to === me.id) && (
                   <button className="btn sm ghost" onClick={() => onSettle({ from: x.from, to: x.to, currency: x.currency, amount: x.amount })}>
-                    {x.from === me.id && x.currency === 'INR' && d.people.find((p) => p.id === x.to)?.hasUpi ? 'Pay' : 'Record'}
+                    {x.from === me.id && x.currency === 'INR' && d.people.find((p) => p.id === x.to)?.hasUpi ? t('Pay') : t('Record')}
                   </button>
                 )}
               </li>
@@ -106,14 +115,15 @@ function Balances({ d, me, onSettle }: { d: GroupDetail; me: Me; onSettle: (x: {
         </p>
       </div>
       <div className="card flush">
-        <h3 className="card-head">Each person's position</h3>
+        <h3 className="card-head">{t('Each person\'s position')}</h3>
         <ul className="list">
           {d.people.map((p) => (
             <li key={p.id}>
               <Avatar id={p.id} name={p.displayName} />
               <span className="grow ellipsis">{p.id === me.id ? 'You' : p.displayName}{p.invited && <span className="pill grey">invited</span>}</span>
+              {p.id !== me.id && <WhyButton withId={p.id} name={p.displayName} groupId={d.group.id} />}
               <span className="small right">
-                {currencies.every((c) => !d.net[c][p.id]) ? <span className="muted">settled up</span> : currencies.filter((c) => d.net[c][p.id]).map((c) => (
+                {currencies.every((c) => !d.net[c][p.id]) ? <span className="muted">{t('settled up')}</span> : currencies.filter((c) => d.net[c][p.id]).map((c) => (
                   <div key={c}>
                     <span className={d.net[c][p.id] > 0 ? 'back' : 'owe'}>{d.net[c][p.id] > 0 ? 'gets back ' : 'owes '}</span>
                     <Money minor={d.net[c][p.id]} currency={c} signed />
@@ -169,11 +179,11 @@ function People({ d, me }: { d: GroupDetail; me: Me }) {
           </li>
         ))}
       </ul>
-      <h3 className="gap-top">Add someone</h3>
+      <h3 className="gap-top">{t('Add someone')}</h3>
       <form className="row wrap" onSubmit={(e) => { e.preventDefault(); add.mutate(); }}>
         <input className="grow" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} aria-label="Name" />
         <input className="grow" type="email" placeholder="email@example.com" value={email} onChange={(e) => setEmail(e.target.value)} aria-label="Email" required />
-        <button className="btn" disabled={add.isPending}>Add</button>
+        <button className="btn" disabled={add.isPending}>{t('Add')}</button>
       </form>
     </div>
   );
@@ -183,7 +193,7 @@ function Settings({ d }: { d: GroupDetail }) {
   const qc = useQueryClient();
   const nav = useNavigate();
   const { list } = useCurrencies();
-  const [form, setForm] = useState({ name: d.group.name, kind: d.group.kind, defaultCurrency: d.group.defaultCurrency, simplifyDebts: d.group.simplifyDebts });
+  const [form, setForm] = useState({ name: d.group.name, kind: d.group.kind, defaultCurrency: d.group.defaultCurrency, simplifyDebts: d.group.simplifyDebts, editApproval: d.group.editApproval });
   const [msg, setMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => setMsg(null), [form]);
@@ -209,6 +219,7 @@ function Settings({ d }: { d: GroupDetail }) {
     }
   }
   return (
+    <div className="stack">
     <div className="card">
       <form onSubmit={save}>
         {msg && <div className="notice">{msg}</div>}
@@ -228,9 +239,14 @@ function Settings({ d }: { d: GroupDetail }) {
         </div>
         <label className="inline-check field">
           <input type="checkbox" checked={form.simplifyDebts} onChange={(e) => setForm({ ...form, simplifyDebts: e.target.checked })} />
-          Simpler payments: combine debts so the table settles in as few transfers as possible
+          {t('Simpler payments: combine debts so the table settles in as few transfers as possible')}
         </label>
-        <button className="btn">Save changes</button>
+        <label className="inline-check field">
+          <input type="checkbox" checked={form.editApproval} disabled={!d.iAmOwner} onChange={(e) => setForm({ ...form, editApproval: e.target.checked })} />
+          {t('Ask for approval: edits and deletes wait until someone else in the expense, or the owner, approves them')}
+          {!d.iAmOwner && <span className="muted small"> {t('(only the owner can change this)')}</span>}
+        </label>
+        <button className="btn">{t('Save changes')}</button>
       </form>
       {d.iAmOwner && (
         <div className="gap-top">
@@ -239,6 +255,9 @@ function Settings({ d }: { d: GroupDetail }) {
           <button className="btn danger" onClick={remove}>Delete this table</button>
         </div>
       )}
+    </div>
+    <BudgetCard d={d} />
+    <ImportCard d={d} />
     </div>
   );
 }

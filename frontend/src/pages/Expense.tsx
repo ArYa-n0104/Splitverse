@@ -6,8 +6,11 @@ import { nameOf } from '../lib/hooks';
 import type { ExpenseDetail, Me } from '../lib/types';
 import { Avatar, CategoryIcon, Empty, ErrorBox, Money, when } from '../components/ui';
 import ExpenseForm from '../components/ExpenseForm';
+import { ChangeRequestView, HistoryCard } from '../components/Extras';
+import { t } from '../lib/i18n';
 
 const SPLIT_NAMES: Record<string, string> = { EQUAL: 'split evenly', EXACT: 'split by exact amounts', PERCENT: 'split by percent', SHARES: 'split by shares', ADJUSTMENT: 'split evenly with extras' };
+const splitName = (s: string) => t(SPLIT_NAMES[s] ?? s);
 
 export default function ExpensePage({ me }: { me: Me }) {
   const { id = '' } = useParams();
@@ -19,8 +22,8 @@ export default function ExpensePage({ me }: { me: Me }) {
   const [uploading, setUploading] = useState(false);
   const [receiptNonce, setReceiptNonce] = useState(0);
 
-  if (q.isError) return <Empty title="Expense not found"><p>It may have been removed, or it isn't shared with you.</p></Empty>;
-  if (!q.data) return <div className="empty">Loading…</div>;
+  if (q.isError) return <Empty title={t('Expense not found')}><p>{t('It may have been removed, or it isn\'t shared with you.')}</p></Empty>;
+  if (!q.data) return <div className="empty">{t('Loading…')}</div>;
   const e = q.data;
   const isPay = e.kind === 'PAYMENT';
   const who = (uid: string) => nameOf(e.people, uid, me.id);
@@ -50,8 +53,22 @@ export default function ExpensePage({ me }: { me: Me }) {
       <ErrorBox error={error} />
       {e.deletedAt && (
         <div className="notice spread">
-          <span>This {isPay ? 'payment' : 'expense'} was deleted {when(e.deletedAt)}. It no longer counts toward balances.</span>
-          <button className="btn sm" onClick={() => run(() => post(`/api/expenses/${id}/restore`))}>Restore</button>
+          <span>{isPay ? t('This payment was deleted {when}. It no longer counts toward balances.', { when: when(e.deletedAt) })
+            : t('This expense was deleted {when}. It no longer counts toward balances.', { when: when(e.deletedAt) })}</span>
+          <button className="btn sm" onClick={() => run(() => post(`/api/expenses/${id}/restore`))}>{t('Restore')}</button>
+        </div>
+      )}
+      {e.pendingChange && (
+        <div className="card attention" role="status">
+          <h3>{t('Waiting for approval')}</h3>
+          <ChangeRequestView c={e.pendingChange} people={e.people} />
+        </div>
+      )}
+      {isPay && e.paymentStatus && e.paymentStatus !== 'CONFIRMED' && (
+        <div className="notice" role="status">
+          {e.paymentStatus === 'PENDING'
+            ? t('This UPI payment counts once {name} confirms it arrived.', { name: who(e.shares[0]?.userId ?? '') })
+            : t('{name} says this UPI payment didn\'t arrive, so it doesn\'t count.', { name: who(e.shares[0]?.userId ?? '') })}
         </div>
       )}
       <div className="card">
@@ -64,17 +81,17 @@ export default function ExpensePage({ me }: { me: Me }) {
               <div className="muted small">
                 {new Date(e.date + 'T00:00:00').toLocaleDateString(undefined, { dateStyle: 'medium' })}
                 {e.groupId && <> · <Link to={`/groups/${e.groupId}`}>{e.groupName}</Link></>}
-                {!isPay && <> · {SPLIT_NAMES[e.splitType]}</>}
+                {!isPay && <> · {splitName(e.splitType)}</>}
               </div>
-              <div className="muted small">Added by {who(e.createdBy)} {when(e.createdAt)}{e.updatedAt !== e.createdAt && <>, edited {when(e.updatedAt)}</>}</div>
+              <div className="muted small">{t('Added by {name}', { name: who(e.createdBy) })} {when(e.createdAt)}{e.updatedAt !== e.createdAt && <>, {t('edited')} {when(e.updatedAt)}</>}</div>
               {e.repeat !== 'NONE' && <div className="pill">Repeats {e.repeat.toLowerCase()}{e.nextRepeatOn && <> · next on {e.nextRepeatOn}</>}</div>}
               {e.recurringSourceId && <div className="small"><Link to={`/expenses/${e.recurringSourceId}`}>Made from a repeating expense</Link></div>}
             </div>
           </div>
-          {!e.deletedAt && (
+          {!e.deletedAt && !e.pendingChange && (
             <div className="row">
-              {!isPay && <button className="btn ghost" onClick={() => setEditing(true)}>Edit</button>}
-              <button className="btn danger" onClick={() => confirm('Delete this? You can restore it later.') && run(() => del(`/api/expenses/${id}`))}>Delete</button>
+              {!isPay && <button className="btn ghost" onClick={() => setEditing(true)}>{t('Edit')}</button>}
+              <button className="btn danger" onClick={() => confirm(t('Delete this? You can restore it later.')) && run(() => del(`/api/expenses/${id}`))}>{t('Delete')}</button>
             </div>
           )}
         </div>
@@ -82,13 +99,13 @@ export default function ExpensePage({ me }: { me: Me }) {
 
       <div className="grid2">
         <div className="card flush">
-          <h3 className="card-head">{isPay ? 'Paid by' : 'Who paid'}</h3>
+          <h3 className="card-head">{isPay ? t('Paid by') : t('Who paid')}</h3>
           <ul className="list">
             {e.payers.map((p) => (
               <li key={p.userId}><Avatar id={p.userId} name={who(p.userId)} /><span className="grow">{who(p.userId)}</span><Money minor={p.amountMinor} currency={e.currency} /></li>
             ))}
           </ul>
-          <h3 className="card-head">{isPay ? 'Paid to' : 'Who owes what'}</h3>
+          <h3 className="card-head">{isPay ? t('Paid to') : t('Who owes what')}</h3>
           <ul className="list">
             {e.shares.map((s) => (
               <li key={s.userId}>
@@ -103,7 +120,7 @@ export default function ExpensePage({ me }: { me: Me }) {
 
         <div className="stack">
           <div className="card">
-            <h3>Receipt</h3>
+            <h3>{t('Receipt')}</h3>
             {e.receipt ? (
               <>
                 {e.receipt.contentType.startsWith('image/')
@@ -124,8 +141,8 @@ export default function ExpensePage({ me }: { me: Me }) {
           </div>
 
           <div className="card">
-            <h3>Comments</h3>
-            {!e.comments.length && <p className="muted small">No comments yet.</p>}
+            <h3>{t('Comments')}</h3>
+            {!e.comments.length && <p className="muted small">{t('No comments yet.')}</p>}
             <ul className="list comments">
               {e.comments.map((c) => (
                 <li key={c.id}>
@@ -139,10 +156,11 @@ export default function ExpensePage({ me }: { me: Me }) {
               ))}
             </ul>
             <form className="row gap-top" onSubmit={(ev) => { ev.preventDefault(); if (comment.trim()) run(() => post(`/api/expenses/${id}/comments`, { body: comment })).then(() => setComment('')); }}>
-              <input className="grow" value={comment} maxLength={1000} onChange={(ev) => setComment(ev.target.value)} placeholder="Add a comment" aria-label="Comment" />
-              <button className="btn">Post</button>
+              <input className="grow" value={comment} maxLength={1000} onChange={(ev) => setComment(ev.target.value)} placeholder={t('Add a comment')} aria-label={t('Comment')} />
+              <button className="btn">{t('Post')}</button>
             </form>
           </div>
+          <HistoryCard expenseId={id} people={e.people} meId={me.id} />
         </div>
       </div>
       {editing && <ExpenseForm me={me} existing={e} onClose={() => setEditing(false)} />}

@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { useQuery } from '@tanstack/react-query';
 import { ApiError, get } from './api';
 import type { Currency, Me, UserSummary } from './types';
@@ -25,6 +26,6 @@ export function useCurrencies() {
 }
 
 export function nameOf(people: UserSummary[], id: string, meId?: string): string {
-  if (meId && id === meId) return 'You';
+  if (meId && id === meId) return t('You');
   return people.find((p) => p.id === id)?.displayName ?? 'Someone';
 }

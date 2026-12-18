@@ -39,14 +39,16 @@ public final class ExpenseDtos {
             @NotBlank @Size(min = 3, max = 3) String currency,
             @Positive long amountMinor,
             LocalDate date,
-            @Size(max = 1000) String notes) {}
+            @Size(max = 1000) String notes,
+            String method) {}
 
     public record Line(UUID userId, long amountMinor, Long inputValue) {}
 
     public record ExpenseSummary(UUID id, String kind, String description, String category, String currency,
                                  long totalMinor, LocalDate date, UUID groupId, String groupName,
                                  List<UUID> payerIds, long myPaid, long myOwed, boolean hasReceipt,
-                                 int commentCount, String repeat, OffsetDateTime deletedAt) {}
+                                 int commentCount, String repeat, OffsetDateTime deletedAt,
+                                 String paymentStatus) {}
 
     public record Comment(UUID id, UUID authorId, String body, OffsetDateTime createdAt, boolean mine) {}
 
@@ -58,7 +60,23 @@ public final class ExpenseDtos {
                                 String repeat, LocalDate nextRepeatOn, UUID recurringSourceId,
                                 ReceiptInfo receipt, List<Comment> comments, UUID createdBy,
                                 OffsetDateTime createdAt, OffsetDateTime updatedAt, OffsetDateTime deletedAt,
-                                long version, List<UserSummary> people) {}
+                                long version, List<UserSummary> people,
+                                String paymentMethod, String paymentStatus, PendingChange pendingChange) {}
+
+    /** A change to an expense that waits for someone else's approval. */
+    public record PendingChange(UUID id, UUID expenseId, String description, String kind, UUID requestedBy,
+                                OffsetDateTime requestedAt, List<String> changes, boolean canDecide, boolean mine) {}
+
+    public record HistoryEntry(long version, String action, UUID changedBy, UUID approvedBy, OffsetDateTime changedAt,
+                               List<String> changes) {}
+
+    public record History(List<HistoryEntry> entries, List<UserSummary> people) {}
+
+    public record ChangeList(List<PendingChange> changes, List<UserSummary> people) {}
+
+    public record PendingPayment(UUID id, UUID groupId, String groupName, String currency, long amountMinor, LocalDate date,
+                                 UUID fromUserId, UUID toUserId, String status, OffsetDateTime createdAt,
+                                 String fromName, String toName) {}
 
     public record ExpensePage(List<ExpenseSummary> items, List<UserSummary> people, boolean hasMore) {}
 }

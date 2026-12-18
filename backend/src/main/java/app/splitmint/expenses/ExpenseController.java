@@ -5,6 +5,7 @@ import app.splitmint.security.CurrentUser;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
 import java.io.IOException;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.CacheControl;
@@ -57,17 +58,35 @@ public class ExpenseController {
     @GetMapping("/expenses/{id}")
     public ExpenseDetail get(@PathVariable UUID id) { return expenses.get(CurrentUser.id(), id); }
 
+    /** 200 with the edited expense, or 202 when the table needs someone else to approve the edit first. */
     @PutMapping("/expenses/{id}")
-    public ExpenseDetail update(@PathVariable UUID id, @Valid @RequestBody ExpenseRequest r) {
-        expenses.update(CurrentUser.id(), id, r);
-        return expenses.get(CurrentUser.id(), id);
+    public ResponseEntity<ExpenseDetail> update(@PathVariable UUID id, @Valid @RequestBody ExpenseRequest r) {
+        PendingChange held = expenses.update(CurrentUser.id(), id, r);
+        return ResponseEntity.status(held == null ? HttpStatus.OK : HttpStatus.ACCEPTED).body(expenses.get(CurrentUser.id(), id));
     }
 
+    /** 204 once deleted, or 202 with the expense when the delete waits for approval. */
     @DeleteMapping("/expenses/{id}")
-    public ResponseEntity<Void> delete(@PathVariable UUID id) {
-        expenses.delete(CurrentUser.id(), id);
-        return ResponseEntity.noContent().build();
+    public ResponseEntity<ExpenseDetail> delete(@PathVariable UUID id) {
+        PendingChange held = expenses.delete(CurrentUser.id(), id);
+        if (held == null) return ResponseEntity.noContent().build();
+        return ResponseEntity.status(HttpStatus.ACCEPTED).body(expenses.get(CurrentUser.id(), id));
     }
+
+    @GetMapping("/expenses/{id}/history")
+    public History history(@PathVariable UUID id) { return expenses.history(CurrentUser.id(), id); }
+
+    @GetMapping("/groups/{groupId}/changes")
+    public ChangeList changes(@PathVariable UUID groupId) { return expenses.changes(CurrentUser.id(), groupId); }
+
+    public record DecisionResult(String status) {}
+
+    @PostMapping("/changes/{id}/approve")
+    public DecisionResult approve(@PathVariable UUID id) { return new DecisionResult(expenses.decide(CurrentUser.id(), id, true)); }
+
+    /** Turns a change down, or cancels it when the person who asked for it calls this. */
+    @PostMapping("/changes/{id}/reject")
+    public DecisionResult reject(@PathVariable UUID id) { return new DecisionResult(expenses.decide(CurrentUser.id(), id, false)); }
 
     @PostMapping("/expenses/{id}/restore")
     public ExpenseDetail restore(@PathVariable UUID id) {
@@ -90,6 +109,17 @@ public class ExpenseController {
         } catch (DuplicateKeyException race) {
             return ResponseEntity.ok(expenses.get(me, expenses.findByIdempotencyKey(me, k).orElseThrow(() -> race)));
         }
+    }
+
+    @GetMapping("/payments/pending")
+    public List<PendingPayment> pending() { return expenses.pendingPayments(CurrentUser.id()); }
+
+    public record AnswerRequest(boolean arrived) {}
+
+    @PostMapping("/payments/{id}/answer")
+    public ExpenseDetail answer(@PathVariable UUID id, @RequestBody AnswerRequest r) {
+        expenses.answerPayment(CurrentUser.id(), id, r.arrived());
+        return expenses.get(CurrentUser.id(), id);
     }
 
     @PostMapping("/expenses/{id}/comments")

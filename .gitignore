@@ -9,3 +9,7 @@ backend/src/main/resources/static/
 .vscode/
 *.iml
 .DS_Store
+deploy/.env
+deploy/backups/
+e2e/test-results/
+e2e/playwright-report/

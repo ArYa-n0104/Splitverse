@@ -33,7 +33,7 @@ test('a new person signs up from the email link, makes a table and splits a bill
   const form = page.getByRole('dialog', { name: 'Add an expense' });
   await form.getByLabel('What was it for?').fill('Groceries');
   await form.getByLabel('Amount').fill('1000');
-  await form.getByRole('tab', { name: 'Percent' }).click();
+  await form.getByRole('button', { name: 'Percent', exact: true }).click();
   await form.getByLabel('Value for Asha').fill('70');
   await form.getByLabel('Value for Bilal').fill('30');
   await form.getByRole('button', { name: 'Save' }).click();
@@ -60,10 +60,22 @@ test('settling up with someone who has a UPI ID shows a QR code and a UPI link',
   await expect(p.getByAltText('UPI QR code to pay Asha')).toBeVisible();
   const href = await p.getByRole('link', { name: 'Open UPI app' }).getAttribute('href');
   expect(href).toMatch(/^upi:\/\/pay\?pa=asha\.\d+%40okdemo&pn=Asha&am=300\.00&cu=INR&tn=Splitmint%3A%20Goa%20trip$/);
-  // After paying in the UPI app, the payment is recorded here and the balance clears.
-  await p.getByRole('button', { name: 'Record payment' }).click();
+  // After paying in the UPI app, Bilal says so here. It only counts once Asha confirms the money arrived.
+  await p.getByRole('button', { name: "I've paid, ask Asha to confirm" }).click();
+  await expect(p.getByText('Waiting for Asha to confirm. It counts once they do.')).toBeVisible();
+  await expect(p.getByText('Everyone is square')).toBeHidden();
+
+  await asha.page.goto('/dashboard');
+  const card = asha.page.getByRole('region', { name: 'UPI payments to confirm' });
+  await expect(card.getByText('Bilal says they paid you')).toBeVisible();
+  await card.getByRole('button', { name: 'Got it' }).click();
+  await expect(card).toBeHidden();
+
+  await p.reload();
+  await p.getByRole('tab', { name: 'Balances' }).click();
   await expect(p.getByText('Everyone is square')).toBeVisible();
   expect(bilal.errors).toEqual([]);
+  expect(asha.errors).toEqual([]);
 });
 
 test('scanning a bill photo fills in the expense and keeps the photo as the receipt', async ({ browser }) => {

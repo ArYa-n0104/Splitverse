@@ -29,3 +29,21 @@ jobs:
         working-directory: backend
         env: { REDIS_TEST_URL: "redis://localhost:6379" }
       - run: docker build -t splitmint .
+
+  # The free Oracle Cloud server is an arm64 (Ampere) machine: build the image natively on an arm64
+  # runner, start the production stack behind Caddy, and check HTTPS, private networking, sign-up and backups.
+  arm64-server:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t splitmint-app:local .
+      - name: Start deploy/docker-compose.prod.yml with a test address
+        run: |
+          umask 077
+          printf 'DOMAIN=localhost\nACME_EMAIL=ci@example.com\nDB_PASSWORD=%s\nAPP_ENCRYPTION_KEY=%s\nS3_SECRET_KEY=%s\nMAIL_ENABLED=false\n' \
+            "$(openssl rand -hex 24)" "$(openssl rand -base64 32)" "$(openssl rand -hex 24)" > deploy/.env
+          mkdir -p deploy/backups
+          docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env up -d --no-build
+      - run: ./scripts/check-prod.sh
+      - if: always()
+        run: docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env down -v

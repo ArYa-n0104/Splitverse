@@ -1,5 +1,10 @@
 import { Navigate, Route, Routes, useLocation } from 'react-router';
+import { useEffect } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useMe } from './lib/hooks';
+import { flush, openOutbox } from './lib/outbox';
+import { usePrefs } from './lib/prefs';
+import { t } from './lib/i18n';
 import Shell from './components/Shell';
 import Landing from './pages/Landing';
 import { ForgotPassword, Login, Register, ResetPassword, VerifyEmail } from './pages/Auth';
@@ -17,13 +22,20 @@ import InsightsPage from './pages/Insights';
 export default function App() {
   const me = useMe();
   const loc = useLocation();
-  if (me.isLoading) return <div className="empty">Loading…</div>;
+  const qc = useQueryClient();
+  const { lang } = usePrefs();
+  const userId = me.data?.id ?? null;
+  useEffect(() => {
+    openOutbox(userId);
+    if (userId) flush().then((n) => { if (n) qc.invalidateQueries(); });
+  }, [userId, qc]);
+  if (me.isLoading) return <div className="empty">{t('Loading…')}</div>;
   const user = me.data ?? null;
 
   const publicOnly = (el: React.ReactElement) => (user ? <Navigate to="/dashboard" replace /> : el);
 
   return (
-    <Routes>
+    <Routes key={lang}>
       <Route path="/" element={user ? <Navigate to="/dashboard" replace /> : <Landing />} />
       <Route path="/login" element={publicOnly(<Login />)} />
       <Route path="/register" element={publicOnly(<Register />)} />
@@ -42,7 +54,7 @@ export default function App() {
           <Route path="/search" element={<SearchPage me={user} />} />
           <Route path="/insights" element={<InsightsPage me={user} />} />
           <Route path="/settings" element={<SettingsPage me={user} />} />
-          <Route path="*" element={<div className="empty"><h2>Nothing here</h2><p>That page doesn't exist, or you don't have access to it.</p></div>} />
+          <Route path="*" element={<div className="empty"><h2>{t('Nothing here')}</h2><p>{t("That page doesn't exist, or you don't have access to it.")}</p></div>} />
         </Route>
       ) : (
         <Route path="*" element={<Navigate to={`/login?next=${encodeURIComponent(loc.pathname + loc.search)}`} replace />} />

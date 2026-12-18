@@ -1,6 +1,8 @@
 # syntax=docker/dockerfile:1
+# Builds on amd64 and arm64 (for example an Oracle Cloud Ampere server): every base image below is published
+# for both. Steps 1 and 2 make CPU-independent output (JavaScript and a .jar), so a cross build runs them natively.
 # 1) Build the React app.
-FROM node:22-alpine AS web
+FROM --platform=$BUILDPLATFORM node:22-alpine AS web
 WORKDIR /web
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -8,7 +10,7 @@ COPY frontend/ ./
 RUN SPLITMINT_WEB_OUT=/web/dist npm run build
 
 # 2) Build the Spring Boot jar with the web app inside it (same origin: no CORS, simple cookies).
-FROM maven:3.9-eclipse-temurin-21 AS api
+FROM --platform=$BUILDPLATFORM maven:3.9-eclipse-temurin-21 AS api
 WORKDIR /api
 COPY backend/pom.xml ./
 RUN mvn -q -B dependency:go-offline

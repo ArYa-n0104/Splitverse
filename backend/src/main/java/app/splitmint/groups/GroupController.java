@@ -17,15 +17,19 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/groups")
 public class GroupController {
+    private final BudgetService budgets;
     private final GroupService groups;
 
-    public GroupController(GroupService groups) { this.groups = groups; }
+    public GroupController(GroupService groups, BudgetService budgets) {
+        this.budgets = budgets; this.groups = groups; }
 
     public record CreateRequest(@NotBlank @Size(max = 80) String name, @Size(max = 16) String kind,
                                 @Size(min = 3, max = 3) String defaultCurrency, @Size(max = 50) List<@Valid MemberRequest> members) {}
     public record MemberRequest(@NotBlank @Size(max = 254) String email, @Size(max = 80) String name) {}
+    public record BudgetRequest(Long amountMinor, @Size(min = 3, max = 3) String currency) {}
     public record UpdateRequest(@Size(max = 80) String name, @Size(max = 16) String kind,
-                                @Size(min = 3, max = 3) String defaultCurrency, Boolean simplifyDebts) {}
+                                @Size(min = 3, max = 3) String defaultCurrency, Boolean simplifyDebts,
+                                Boolean editApproval) {}
 
     @GetMapping
     public List<GroupService.GroupListItem> list() { return groups.list(CurrentUser.id()); }
@@ -42,9 +46,16 @@ public class GroupController {
     @GetMapping("/{id}")
     public GroupService.GroupDetail get(@PathVariable UUID id) { return groups.detail(CurrentUser.id(), id); }
 
+    /** Sets the table's budget, or removes it when amountMinor is null. */
+    @PutMapping("/{id}/budget")
+    public GroupService.GroupDetail budget(@PathVariable UUID id, @RequestBody BudgetRequest r) {
+        budgets.set(CurrentUser.id(), id, r.amountMinor(), r.currency());
+        return groups.detail(CurrentUser.id(), id);
+    }
+
     @PatchMapping("/{id}")
     public GroupService.GroupDetail update(@PathVariable UUID id, @Valid @RequestBody UpdateRequest r) {
-        groups.update(CurrentUser.id(), id, r.name(), r.kind(), r.defaultCurrency(), r.simplifyDebts());
+        groups.update(CurrentUser.id(), id, r.name(), r.kind(), r.defaultCurrency(), r.simplifyDebts(), r.editApproval());
         return groups.detail(CurrentUser.id(), id);
     }
 

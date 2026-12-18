@@ -43,8 +43,8 @@ await p.goto(`${base}/groups/${demo.flat}`);
 await p.getByText('December rent').waitFor();
 await p.getByRole('button', { name: '+ Add expense' }).click();
 await p.getByLabel('What was it for?').fill('Cooking gas cylinder');
-await p.getByLabel('Amount', { exact: true }).fill('1105.50');
-await p.getByRole('tab', { name: 'Percent' }).click();
+await p.getByLabel('Amount', { exact: true }).first().fill('1105.50');
+await p.getByRole('button', { name: 'Percent', exact: true }).click();
 const inputs = p.locator('.splitgrid input[aria-label^="Value for"]');
 await inputs.nth(0).fill('50');
 await inputs.nth(1).fill('25');
@@ -90,6 +90,10 @@ const form = p.getByRole('dialog', { name: 'Add an expense' });
 await form.getByTestId('scan-input').setInputFiles({ name: 'bill.png', mimeType: 'image/png', buffer: Buffer.from(bill, 'base64') });
 await form.getByLabel('Items read from the bill').waitFor({ timeout: 30000 });
 await shot(p, '12-scan-a-bill');
+// Round four: who had what. Tax is shared in proportion to each person's items.
+await form.getByRole('button', { name: 'Split by item' }).click();
+await form.locator('.items-editor').scrollIntoViewIfNeeded();
+await shot(p, '15-split-by-item');
 await p.keyboard.press('Escape');
 
 await p.goto(`${base}/insights`);
@@ -108,6 +112,72 @@ await k.getByRole('button', { name: 'Pay', exact: true }).first().click();
 await k.getByRole('button', { name: 'Pay with UPI' }).click();
 await k.getByAltText(/UPI QR code to pay/).waitFor();
 await shot(k, '14-pay-with-upi');
+
+// Round four: budget warning, "Why?", Splitwise import, edit approval, dark mode and Hindi.
+async function call(page, method, path, data) {
+  const xsrf = (await page.context().cookies()).find((c) => c.name === 'XSRF-TOKEN')?.value ?? '';
+  const r = await page.request.fetch(base + path, { method, data, headers: { 'X-XSRF-TOKEN': xsrf } });
+  if (!r.ok()) throw new Error(`${method} ${path} -> ${r.status()}`);
+  return r.headers()['content-type']?.includes('json') ? r.json() : null;
+}
+const flat = await call(p, 'GET', `/api/groups/${demo.flat}`);
+await call(p, 'PUT', `/api/groups/${demo.flat}/budget`, { amountMinor: 3500000, currency: 'INR' });
+await p.goto(`${base}/groups/${demo.flat}`);
+await p.locator('.budget').waitFor();
+await shot(p, '16-table-budget');
+
+await p.goto(`${base}/dashboard`);
+await p.getByRole('button', { name: /^Why\? See every expense with Kabir/ }).first().click();
+await p.locator('table.why').waitFor();
+await shot(p, '17-why-do-i-owe-this');
+await p.keyboard.press('Escape');
+
+const csv = ['Date,Description,Category,Cost,Currency,Meera,Kabir,Tara',
+  '2026-06-02,Electricity June,Utilities,2400.00,INR,1600.00,-800.00,-800.00',
+  '2026-06-05,Groceries,Groceries,1350.00,INR,-450.00,900.00,-450.00',
+  '2026-06-11,Kabir paid Meera,Payment,800.00,INR,-800.00,800.00,0.00',
+  '', ',Total balance,,,INR,350.00,900.00,-1250.00'].join('\n');
+await p.goto(`${base}/groups/${demo.flat}`);
+await p.getByRole('tab', { name: 'Settings' }).click();
+await p.getByLabel('CSV file from Splitwise').setInputFiles({ name: 'flat.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+await p.getByText('Who is who?').waitFor();
+await p.locator('.card', { hasText: 'Import from Splitwise' }).scrollIntoViewIfNeeded();
+await shot(p, '18-import-from-splitwise');
+
+await call(p, 'PATCH', `/api/groups/${demo.flat}`, { name: flat.group.name, kind: flat.group.kind, defaultCurrency: flat.group.defaultCurrency, simplifyDebts: flat.group.simplifyDebts, editApproval: true });
+await k.goto(`${base}/groups/${demo.flat}`);
+const rent = (await call(k, 'GET', `/api/expenses?groupId=${demo.flat}`)).items.find((e) => e.description === 'December rent');
+await k.goto(`${base}/expenses/${rent.id}`);
+await k.getByRole('button', { name: 'Edit', exact: true }).click();
+const edit = k.getByRole('dialog', { name: 'Edit expense' });
+await edit.getByLabel('What was it for?').fill('December rent and maintenance');
+await edit.getByLabel('Amount', { exact: true }).first().fill('47500');
+await edit.getByRole('button', { name: 'Save' }).click();
+await k.getByText('Waiting for approval').waitFor();
+await p.goto(`${base}/expenses/${rent.id}`);
+await p.getByRole('button', { name: 'Approve' }).waitFor();
+await shot(p, '19-edit-waiting-for-approval', true);
+
+const dark = await newPage();
+await dark.addInitScript(() => localStorage.setItem('splitmint.prefs', JSON.stringify({ theme: 'dark', lang: 'en' })));
+await dark.goto(base + '/login');
+await dark.getByLabel('Email').fill(demo.email);
+await dark.getByLabel('Password').fill(demo.password);
+await dark.getByRole('button', { name: 'Sign in' }).click();
+await dark.waitForURL('**/dashboard');
+await dark.getByText('People who owe you').waitFor();
+await shot(dark, '20-dark-mode', true);
+
+const hi = await newPage();
+await hi.addInitScript(() => localStorage.setItem('splitmint.prefs', JSON.stringify({ theme: 'light', lang: 'hi' })));
+await hi.goto(base + '/login');
+await hi.locator('input[type=email]').fill(demo.email);
+await hi.locator('input[type=password]').fill(demo.password);
+await hi.locator('form button[type=submit], form button.btn').first().click();
+await hi.waitForURL('**/dashboard');
+await hi.goto(`${base}/groups/${demo.goa}`);
+await hi.locator('main h1').waitFor();
+await shot(hi, '21-hindi', true);
 
 const m = await newPage(390, 800);
 await m.goto(base + '/login');

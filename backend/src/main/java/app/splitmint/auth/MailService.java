@@ -21,7 +21,7 @@ public class MailService {
 
     public void send(String to, String subject, String body) {
         if (!props.mailEnabled()) {
-            if (props.devMode()) log.info("[dev mail] to={} subject={}\n{}", to, subject, body);
+            if (props.devMode() || props.mailLog()) log.info("[mail not sent] to={} subject={}\n{}", to, subject, body);
             return;
         }
         try {
