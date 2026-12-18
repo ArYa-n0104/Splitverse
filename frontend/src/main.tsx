@@ -7,6 +7,8 @@ import App from './App';
 import { apply } from './lib/prefs';
 import { keepSnapshot, restoreSnapshot } from './lib/snapshot';
 import { flush } from './lib/outbox';
+import { wakeServer } from './lib/wake';
+import WakeNote from './components/WakeNote';
 import './styles/app.css';
 
 const client = new QueryClient({
@@ -18,6 +20,8 @@ const client = new QueryClient({
   },
 });
 
+// Start a sleeping server right away, while the page is still drawing.
+wakeServer();
 apply();
 restoreSnapshot(client);
 keepSnapshot(client);
@@ -34,6 +38,7 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={client}>
+      <WakeNote />
       <BrowserRouter>
         <App />
       </BrowserRouter>

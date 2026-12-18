@@ -198,6 +198,8 @@ It prints a sign-in for "Meera" with two tables of sample expenses.
 
 [`DEPLOY-RENDER.md`](DEPLOY-RENDER.md) is a beginner's guide that needs no credit or debit card: the app runs on Render's free web service from the `render.yaml` blueprint, and the data lives in a free Neon Postgres (Render's own free database is deleted after 30 days). It uses the `lite` profile, built for 512 MB of memory and a tenth of a CPU: receipts are kept in Postgres and shrunk, there's no Redis, and the database is left alone between visits so Neon's free database can sleep. An optional GitHub Actions job (`.github/workflows/keep-alive.yml`) keeps the site from sleeping; the guide explains why Render discourages that before you turn it on.
 
+The same guide can also put the page on Vercel's free Hobby plan while the server stays on Render. `vercel.json` builds the page and passes `/api` on to Render, so the browser still talks to one address and the cookies and CSRF checks are unchanged. The page sends a wake-up request as soon as it opens and shows "Waking up the server…" while a sleeping server starts. If live updates can't stay connected, the page refreshes every 30 seconds instead. A shared secret (`PROXY_SECRET` on Render, `SPLITMINT_PROXY_SECRET` on Vercel) lets the server trust Vercel's note of each visitor's address, so rate limits stay per visitor.
+
 ### On a free Oracle Cloud server
 
 [`DEPLOY.md`](DEPLOY.md) is a step-by-step guide for beginners: create an Always Free Ampere (arm64) VM, open ports 80 and 443, run `deploy/setup.sh`, and get HTTPS from Let's Encrypt automatically through Caddy, with a free DuckDNS address. The database, cache and file store are never reachable from the internet, and a daily backup of the database and receipts is kept on the server.
@@ -216,6 +218,7 @@ All set by environment variable (see `.env.example` and `backend/src/main/resour
 | `MAIL_HOST`, `MAIL_PORT`, `MAIL_USER`, `MAIL_PASSWORD`, `MAIL_FROM` | SMTP |
 | `SECURE_COOKIES` | `true` behind HTTPS (adds `Secure` and the `__Host-` prefix) |
 | `FORWARD_HEADERS` | `native` behind a reverse proxy, so the real client IP is used for rate limits and the audit log |
+| `PROXY_SECRET` | Only with the page on Vercel: at least 24 random characters, the same as `SPLITMINT_PROXY_SECRET` in Vercel. Requests carrying it may name the visitor's address in `X-Vercel-Forwarded-For`. Empty turns this off. |
 | `UPLOAD_DIR` | Where receipts are stored when no S3 bucket is set |
 | `RECEIPT_STORAGE` | `auto` (S3 if `S3_BUCKET` is set, else `UPLOAD_DIR`), `file`, `s3` or `database` (inside Postgres; the `lite` default) |
 | `RECEIPTS_MAX_TOTAL_MB`, `RECEIPT_MAX_SIDE` | With database storage: total space for receipts (default 300), and the longest side photos are shrunk to (0 keeps them as they are; `lite` uses 1600) |
@@ -265,16 +268,19 @@ The Redis and S3 tests run when those are available: `REDIS_TEST_URL` (default `
 | `RoundFourApiTest` (real HTTP + Postgres) | 2 | Budget warns once at 80% and once when over, only members can set it; a UPI payment counts only after the receiver confirms |
 | `RoundFourBApiTest` (real HTTP + Postgres) | 5 | "Why" lines and running total, full edit history with notifications, approval from someone else in the expense (and stale approvals refused), Splitwise import only after names are matched, bad or tampered files rejected |
 | `LiteProfileApiTest` (real HTTP + Postgres) | 2 | The `lite` profile: receipts stored in Postgres and shrunk to 1600 pixels, refused with a clear message past the space cap, and the keep-alive address answers without a session |
+| `TrustedProxyFilterTest` | 2 | The visitor's address is used only with the right secret, a valid address and a secret of 24 characters or more |
+| `ProxySecretApiTest` (real HTTP + Postgres) | 1 | Behind Vercel each visitor keeps their own rate limit, and a wrong secret can't be used to dodge it |
 | `money.test.ts` (Vitest) | 5 | Exact money parsing and the client-side split preview |
 | `itemsplit.test.ts` (Vitest) | 3 | Tax and tip shared in proportion, never a paisa lost or invented, discounts |
 | `quickadd.test.ts` (Vitest) | 5 | The plain-words parser: amounts, currencies, who paid, dates, names it doesn't know |
+| `wake.test.ts` (Vitest) | 5 | The "Waking up the server…" note shows only for a slow first request or after a quiet spell, never for a slow scan on an awake server; the wake-up ping never throws |
 | `i18n.test.ts` (Vitest) | 2 | Every Hindi sentence keeps the English sentence's {placeholders}; language switching and fallback |
 | `scripts/smoke.py` | 19 checks | End-to-end run against a live server: sign-up through settle-up and export |
 | `e2e/` (Playwright, Chromium) | 16 | Sign-up from the email link and a percent split, UPI QR and link then "I've paid" and the receiver confirming, scanning a bill, live updates, reminders, insights, phone layout, plain-words entry and a budget warning, "Why?", edit approval with history, Splitwise import (and a second import refused), adding an expense offline and it arriving once, keyboard-only use, and axe-core accessibility checks of five screens in light, dark and Hindi |
 | `scripts/check-prod.sh` | 10 checks | The production stack: HTTPS, http→https redirect, security headers, only Caddy reachable from outside, the database unreachable even from Caddy, sign-up confirmed through the mail log, live updates through Caddy, Secure cookies, a backup that `pg_restore` can read |
 | `scripts/check-lite.sh` | 7 checks | The Render setup under 512 MB, no swap and a tenth of a CPU: start-up time, keep-alive address, sign-up through the log, a receipt stored in Postgres and shrunk, a bill scanned, peak memory, no idle database connections, and keep-alive visits that never touch the database |
 
-Totals: 73 server tests, 15 web unit tests, 16 browser tests, 10 production checks, 7 lite checks.
+Totals: 76 server tests, 20 web unit tests, 16 browser tests, 10 production checks, 7 lite checks.
 
 CI is described in `.github/workflows/ci.yml` (tests with Postgres, Redis and Tesseract, build, `npm audit`, Docker build). A second job builds the image on a native arm64 runner, the same kind of processor as Oracle's free server, starts the production stack and runs `scripts/check-prod.sh` against it. A third runs `scripts/check-lite.sh` with Render's free-plan limits. All three run on every push to GitHub.
 

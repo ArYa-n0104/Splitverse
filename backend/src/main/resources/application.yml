@@ -73,6 +73,10 @@ splitmint:
   dev-mode: ${DEV_MODE:false}
   # Set to share rate limits and live updates between several app servers, e.g. redis://cache:6379
   redis-url: ${REDIS_URL:}
+  # Only when the page is on Vercel: the same long random value as SPLITMINT_PROXY_SECRET there.
+  # Lets the rate limits see each visitor's own address instead of Vercel's. Empty = off.
+  proxy:
+    secret: ${PROXY_SECRET:}
   # Set S3_BUCKET to keep receipts in an S3-compatible bucket instead of UPLOAD_DIR.
   s3:
     bucket: ${S3_BUCKET:}

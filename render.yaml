@@ -33,3 +33,7 @@ services:
         value: "true"
       - key: MAIL_STARTTLS
         value: "true"
+      # Only used if the page is on Vercel (DEPLOY-RENDER.md, "Faster page with Vercel"): copy this value into
+      # Vercel as SPLITMINT_PROXY_SECRET so each visitor keeps their own rate limit. Harmless otherwise.
+      - key: PROXY_SECRET
+        generateValue: true

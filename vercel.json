@@ -1,0 +1,55 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "npm ci --prefix frontend",
+  "buildCommand": "cd frontend && SPLITMINT_WEB_OUT=dist npm run build",
+  "outputDirectory": "frontend/dist",
+  "routes": [
+    {
+      "src": "/api/(.*)",
+      "dest": "${SPLITMINT_API_URL}/api/$1",
+      "env": ["SPLITMINT_API_URL"],
+      "transforms": [
+        { "type": "request.headers", "op": "delete", "target": { "key": "x-splitmint-proxy" } },
+        {
+          "type": "request.headers",
+          "op": "set",
+          "target": { "key": "x-splitmint-proxy" },
+          "args": "${SPLITMINT_PROXY_SECRET}",
+          "env": ["SPLITMINT_PROXY_SECRET"]
+        }
+      ]
+    },
+    {
+      "src": "/actuator/health/liveness",
+      "dest": "${SPLITMINT_API_URL}/actuator/health/liveness",
+      "env": ["SPLITMINT_API_URL"]
+    }
+  ],
+  "rewrites": [
+    { "source": "/((?!api/|actuator/).*)", "destination": "/index.html" }
+  ],
+  "headers": [
+    {
+      "source": "/((?!api/|actuator/).*)",
+      "headers": [
+        { "key": "Content-Security-Policy", "value": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" },
+        { "key": "X-Frame-Options", "value": "DENY" },
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "Referrer-Policy", "value": "no-referrer" },
+        { "key": "Strict-Transport-Security", "value": "max-age=31536000; includeSubDomains" },
+        { "key": "Permissions-Policy", "value": "camera=(), microphone=(), geolocation=(), payment=(), usb=()" },
+        { "key": "Cross-Origin-Opener-Policy", "value": "same-origin" },
+        { "key": "Cross-Origin-Resource-Policy", "value": "same-origin" }
+      ]
+    },
+    {
+      "source": "/assets/(.*)",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+    },
+    {
+      "source": "/sw.js",
+      "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
+    }
+  ]
+}

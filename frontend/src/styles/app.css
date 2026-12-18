@@ -340,3 +340,12 @@ label.radio input { width: auto; }
 .avatar.lg { width: 52px; height: 52px; font-size: 18px; }
 
 .quick-add .btn { white-space: nowrap; }
+
+/* ---- Free hosting: note while a sleeping server starts ---- */
+.wake-note { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 50; max-width: min(92vw, 520px);
+  display: flex; gap: 10px; align-items: center; background: var(--back-soft); color: var(--back);
+  border-radius: 999px; padding: 8px 16px; font-size: 14px; box-shadow: 0 4px 16px rgba(0, 0, 0, .12); }
+.wake-note:empty { width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); box-shadow: none; }
+.wake-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex-shrink: 0; animation: wake-pulse 1.2s ease-in-out infinite; }
+@keyframes wake-pulse { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .wake-dot { animation: none; } }

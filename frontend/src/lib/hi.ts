@@ -2,6 +2,7 @@
 // Keep the {slots} exactly as they are in English.
 export const HI: Record<string, string> = {
   "Loading…": "लोड हो रहा है…",
+  "Waking up the server… this can take up to a minute after a quiet spell.": "सर्वर जाग रहा है… कुछ देर कोई न आए तो इसमें एक मिनट तक लग सकता है।",
   "Nothing here": "यहाँ कुछ नहीं है",
   "That page doesn't exist, or you don't have access to it.": "यह पेज मौजूद नहीं है, या आपके पास इसे देखने की अनुमति नहीं है।",
   "You": "आप",

@@ -1,7 +1,10 @@
 // One small fetch wrapper for the whole app.
 // - Cookies carry the session (HttpOnly, the script never sees it).
 // - Spring Security's SPA CSRF mode sets a readable XSRF-TOKEN cookie; we echo it in X-XSRF-TOKEN.
+// - Requests go through wake.track, so a server that is still waking up can be shown as such.
 // - Errors come back as { code, message, fields } and are thrown as ApiError.
+
+import { track } from './wake';
 
 export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string, public fields?: Record<string, string>) {
@@ -17,7 +20,7 @@ function cookie(name: string): string | null {
 let csrfReady: Promise<void> | null = null;
 export function ensureCsrf(force = false): Promise<void> {
   if (force || !csrfReady || !cookie('XSRF-TOKEN')) {
-    csrfReady = fetch('/api/auth/csrf', { credentials: 'same-origin' }).then(() => undefined);
+    csrfReady = track(fetch('/api/auth/csrf', { credentials: 'same-origin' })).then(() => undefined);
   }
   return csrfReady;
 }
@@ -36,7 +39,7 @@ export async function api<T>(method: string, path: string, body?: unknown, opts:
     headers['Content-Type'] = 'application/json';
     payload = JSON.stringify(body);
   }
-  const res = await fetch(path, { method, headers, body: payload, credentials: 'same-origin' });
+  const res = await track(fetch(path, { method, headers, body: payload, credentials: 'same-origin' }));
   // The session id changes on sign-in and sign-out, and the CSRF token with it.
   if (path.startsWith('/api/auth/') && unsafe) csrfReady = null;
   if (res.status === 204) return undefined as T;
