@@ -56,7 +56,8 @@ echo "ok  sign up, sign in and a signed-in request over HTTPS, all cookies Secur
 
 $C exec -T backup /bin/sh /backup.sh now >/dev/null || fail "backup"
 dump=$(ls -t deploy/backups/db-*.dump | head -1)
-$C exec -T db pg_restore --list < "$dump" | grep -q "TABLE DATA public users" || fail "backup can't be read"
+# Backups are readable by root only (umask 077), so read it from inside the backup container.
+$C exec -T backup pg_restore --list "/backups/$(basename "$dump")" | grep -q "TABLE DATA public users" || fail "backup can't be read"
 ls deploy/backups/receipts-*.tar.gz >/dev/null || fail "receipts backup"
 echo "ok  backup written to deploy/backups and readable ($dump)"
 
