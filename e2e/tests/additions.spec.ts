@@ -96,10 +96,15 @@ test('the 90-second tour opens from the home page and the demo, with controls an
   const video = dialog.locator('video');
   await expect(video).toHaveAttribute('controls', '');
   await expect(video).not.toHaveAttribute('autoplay');
-  await expect(video.locator('track[kind="captions"]')).toHaveAttribute('src', '/tour/splitmint-tour.vtt');
+  // Each file's name carries a hash of its content, so a new version is never hidden by a cached old one.
+  const files = await video.evaluate((v: HTMLVideoElement) => [
+    ...[...v.querySelectorAll('source')].map((s) => [s.getAttribute('src')!, s.getAttribute('type')!]),
+    [v.querySelector('track')!.getAttribute('src')!, 'text/vtt'], [v.getAttribute('poster')!, 'image/jpeg']]);
+  for (const [path] of files) expect(path).toMatch(/^\/assets\/(splitmint-tour|poster)-[\w-]+\.(mp4|webm|vtt|jpg)$/);
+  expect(files.map(([, type]) => type)).toEqual(['video/mp4', 'video/webm', 'text/vtt', 'image/jpeg']);
   expect(await video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
   await axe(page);
-  for (const [path, type] of [['/tour/splitmint-tour.mp4', 'video/mp4'], ['/tour/splitmint-tour.webm', 'video/webm'], ['/tour/splitmint-tour.vtt', 'text/vtt'], ['/tour/poster.jpg', 'image/jpeg']]) {
+  for (const [path, type] of files) {
     const r = await page.request.get(path);
     expect(r.status(), path).toBe(200);
     expect(r.headers()['content-type'], path).toContain(type);

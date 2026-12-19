@@ -1,6 +1,6 @@
-"""Turns the raw recording from scripts/record-tour.mjs into the files the app serves from /tour/.
+"""Turns the raw recording from scripts/record-tour.mjs into the tour files in frontend/src/assets/tour (the build gives each a content hash in its name).
 
-Usage: python3 scripts/make-tour.py /tmp/tour frontend/public/tour
+Usage: python3 scripts/make-tour.py /tmp/tour frontend/src/assets/tour
 Needs ffmpeg with libx264 and libvpx-vp9. Writes a WebM (VP9) and an MP4 (H.264) with no sound track,
 a WebVTT captions file that repeats the on-screen captions, and a poster image.
 """

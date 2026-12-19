@@ -2,7 +2,7 @@
 
 Usage, in a Python environment with `pip install kokoro-onnx soundfile` and the model files
 kokoro-v1.0.onnx and voices-v1.0.bin from the kokoro-onnx project's "model-files-v1.0" release:
-  python scripts/make-voiceover.py /path/to/model-dir frontend/public/tour [voice]
+  python scripts/make-voiceover.py /path/to/model-dir frontend/src/assets/tour [voice]
 Each line in scripts/tour-narration.json starts at its "at" second, or just after the line before it ends.
 The video's last frame is held if the voice runs past the end. It rewrites splitmint-tour.mp4/.webm with
 sound, and splitmint-tour.vtt with captions that follow the voice. To use a recorded voice instead,

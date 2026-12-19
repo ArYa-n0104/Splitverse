@@ -1,6 +1,6 @@
 # Tour video: the narration script
 
-This is what the voice says in the 90-second tour (`frontend/public/tour/splitmint-tour.mp4`). Each line starts at the time shown. Read at an easy, friendly pace: about two and a half words a second. If a line runs a little long, the next one waits for it.
+This is what the voice says in the 90-second tour (`frontend/src/assets/tour/splitmint-tour.mp4`). Each line starts at the time shown. Read at an easy, friendly pace: about two and a half words a second. If a line runs a little long, the next one waits for it.
 
 | Starts at | On screen | Say |
 |---|---|---|
@@ -23,7 +23,7 @@ This is what the voice says in the 90-second tour (`frontend/public/tour/splitmi
 3. Put your voice in place of the generated one (the picture is copied, not changed):
 
    ```bash
-   cd frontend/public/tour
+   cd frontend/src/assets/tour
    ffmpeg -i splitmint-tour.mp4 -i my-voice.wav -map 0:v -map 1:a -c:v copy -c:a aac -b:a 64k -ac 1 -shortest new.mp4 && mv new.mp4 splitmint-tour.mp4
    ffmpeg -i splitmint-tour.webm -i my-voice.wav -map 0:v -map 1:a -c:v copy -c:a libopus -b:a 48k -ac 1 -shortest new.webm && mv new.webm splitmint-tour.webm
    ```

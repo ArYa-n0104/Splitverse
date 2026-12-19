@@ -1,4 +1,4 @@
-// Records the 90-second tour shown in the app (frontend/public/tour/). It drives the real app with made-up data,
+// Records the 90-second tour shown in the app (frontend/src/assets/tour/). It drives the real app with made-up data,
 // shows a caption for each step and a pointer for each click, and writes the raw video plus captions.json
 // (when each caption started). scripts/make-tour.sh turns them into the small MP4, WebM, captions file and poster.
 // Usage (inside the Playwright image, app running, data from scripts/seed_demo.py):

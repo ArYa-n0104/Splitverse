@@ -12,7 +12,7 @@ The name joins *split* with *mint* (fresh, and a nod to money being minted): a w
 
 *A 35-second tour, recorded from the app with its made-up demo data: "Try it without signing up", adding a bill split by shares, and settling up with a UPI QR code.*
 
-**[Watch the 90-second video tour](frontend/public/tour/splitmint-tour.mp4)** (MP4, 1.4 MB, with a spoken guide and captions): making a table, adding and splitting a bill, "Why do I owe this?", settling up by UPI, trip mode and a join link. The same video opens from **Watch how it works** on the home page and **Watch the 90-second tour** in the demo. It's recorded from the app with `scripts/record-tour.mjs`, made small with `scripts/make-tour.py`, and voiced offline with the open-weight Kokoro model by `scripts/make-voiceover.py`. The narration is in [`docs/tour-script.md`](docs/tour-script.md), with steps for recording your own voice instead.
+**[Watch the 90-second video tour](frontend/src/assets/tour/splitmint-tour.mp4)** (MP4, 1.4 MB, with a spoken guide and captions): making a table, adding and splitting a bill, "Why do I owe this?", settling up by UPI, trip mode and a join link. The same video opens from **Watch how it works** on the home page and **Watch the 90-second tour** in the demo. It's recorded from the app with `scripts/record-tour.mjs`, made small with `scripts/make-tour.py`, and voiced offline with the open-weight Kokoro model by `scripts/make-voiceover.py`. The narration is in [`docs/tour-script.md`](docs/tour-script.md), with steps for recording your own voice instead.
 
 ![Home page](docs/screenshots/00-home.png)
 

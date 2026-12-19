@@ -31,7 +31,7 @@
   ],
   "headers": [
     {
-      "source": "/tour/(.*)\\.vtt",
+      "source": "/assets/(.*)\\.vtt",
       "headers": [{ "key": "Content-Type", "value": "text/vtt; charset=utf-8" }]
     },
     {

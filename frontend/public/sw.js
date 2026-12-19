@@ -1,7 +1,7 @@
 // Splitmint's service worker. It keeps a copy of the app itself (HTML, scripts, styles, icons) so the
 // app opens without a connection. It never caches /api: money data always comes from the server, and
 // expenses added offline wait in the page's own outbox until they can be sent.
-const SHELL = 'splitmint-shell-v1';
+const SHELL = 'splitmint-shell-v2';
 const PRECACHE = ['/', '/manifest.json', '/favicon.svg', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', (event) => {
@@ -29,6 +29,10 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/actuator/')) return;
+  // Video, audio and captions always come from the network: browsers ask for them in pieces (Range),
+  // which a cache can't store, and keeping them offline isn't worth the space.
+  if (req.headers.has('range') || req.destination === 'video' || req.destination === 'audio' || req.destination === 'track'
+    || /\.(mp4|webm|vtt)$/.test(url.pathname)) return;
 
   // Pages: try the network so new versions show up, fall back to the saved app when offline.
   if (req.mode === 'navigate') {
