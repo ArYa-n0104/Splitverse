@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "installCommand": "npm ci --prefix frontend",
+  "installCommand": "cd frontend && npm ci",
   "buildCommand": "cd frontend && SPLITMINT_WEB_OUT=dist npm run build",
   "outputDirectory": "frontend/dist",
   "routes": [
