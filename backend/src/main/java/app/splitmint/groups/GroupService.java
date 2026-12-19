@@ -47,7 +47,7 @@ public class GroupService {
 
     public record NewMember(String email, String name) {}
     public record GroupRow(UUID id, String name, String kind, String defaultCurrency, boolean simplifyDebts,
-                           UUID createdBy, OffsetDateTime createdAt, boolean editApproval) {}
+                           UUID createdBy, OffsetDateTime createdAt, boolean editApproval, boolean tripMode) {}
     public record GroupListItem(UUID id, String name, String kind, String defaultCurrency, int memberCount,
                                 List<BalanceService.Amount> myBalance) {}
     public record Member(UUID userId, String role) {}
@@ -103,7 +103,8 @@ public class GroupService {
     }
 
     @Transactional
-    public void update(UUID me, UUID id, String rawName, String kind, String currency, Boolean simplify, Boolean editApproval) {
+    public void update(UUID me, UUID id, String rawName, String kind, String currency, Boolean simplify, Boolean editApproval,
+                       Boolean tripMode) {
         access.requireGroupMember(id, me);
         if (editApproval != null && editApproval != row(id).editApproval()) {
             // A safeguard any member could switch off would protect nobody, so only the owner changes it.
@@ -117,8 +118,9 @@ public class GroupService {
         String cur = currency == null ? null : Currencies.require(currency);
         jdbc.sql("""
                 UPDATE expense_groups SET name = COALESCE(?, name), kind = COALESCE(?, kind),
-                       default_currency = COALESCE(?, default_currency), simplify_debts = COALESCE(?, simplify_debts)
-                WHERE id = ?""").params(name, k, cur, simplify, id).update();
+                       default_currency = COALESCE(?, default_currency), simplify_debts = COALESCE(?, simplify_debts),
+                       convert_to_home = COALESCE(?, convert_to_home)
+                WHERE id = ?""").params(name, k, cur, simplify, tripMode, id).update();
         GroupRow g = row(id);
         activity.record(me, "GROUP_UPDATED", id, null, users.require(me).displayName() + " updated the group settings for " + g.name(),
                 access.groupMemberIds(id));
@@ -215,7 +217,7 @@ public class GroupService {
     }
 
     GroupRow row(UUID id) {
-        return jdbc.sql("SELECT id, name, kind, default_currency, simplify_debts, created_by, created_at, edit_approval FROM expense_groups WHERE id = ?")
+        return jdbc.sql("SELECT id, name, kind, default_currency, simplify_debts, created_by, created_at, edit_approval, convert_to_home AS trip_mode FROM expense_groups WHERE id = ?")
                 .param(id).query(GroupRow.class).single();
     }
 }

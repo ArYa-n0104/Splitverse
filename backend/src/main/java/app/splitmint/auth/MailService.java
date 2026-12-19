@@ -20,6 +20,7 @@ public class MailService {
     }
 
     public void send(String to, String subject, String body) {
+        if (app.splitmint.demo.DemoService.isDemoEmail(to)) return;   // made-up demo people have no inbox
         if (!props.mailEnabled()) {
             if (props.devMode() || props.mailLog()) log.info("[mail not sent] to={} subject={}\n{}", to, subject, body);
             return;

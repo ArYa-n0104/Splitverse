@@ -2,7 +2,7 @@ export type UUID = string;
 export interface UserSummary { id: UUID; displayName: string; email: string; invited: boolean; hasUpi?: boolean }
 export interface Amount { currency: string; amount: number }
 export interface Me { id: UUID; email: string; displayName: string; defaultCurrency: string; twoFactorEnabled: boolean; recoveryCodesLeft: number;
-  upiId: string | null; reminderEmails: boolean; admin?: boolean }
+  upiId: string | null; reminderEmails: boolean; admin?: boolean; monthlySummary?: boolean; demoUntil?: string | null }
 export interface Person { user: UserSummary; friend: boolean; balance: Amount[] }
 export interface Dashboard { totals: { currency: string; owedToMe: number; iOwe: number }[]; people: Person[] }
 export interface Currency { code: string; name: string; digits: number }
@@ -10,7 +10,7 @@ export interface GroupListItem { id: UUID; name: string; kind: string; defaultCu
 export interface Debt { from: UUID; to: UUID; currency: string; amount: number }
 export interface GroupDetail {
   group: { id: UUID; name: string; kind: string; defaultCurrency: string; simplifyDebts: boolean; createdBy: UUID; createdAt: string;
-    editApproval: boolean };
+    editApproval: boolean; tripMode?: boolean };
   members: { userId: UUID; role: string }[];
   people: UserSummary[];
   debts: Debt[];
@@ -59,7 +59,13 @@ export interface ExpenseDetail {
   receipt: { contentType: string; sizeBytes: number } | null; comments: Comment[]; createdBy: UUID;
   createdAt: string; updatedAt: string; deletedAt: string | null; version: number; people: UserSummary[];
   paymentMethod?: string | null; paymentStatus?: string | null; pendingChange?: PendingChange | null;
+  conversion?: Conversion | null;
 }
+/** A trip-mode expense: what was really paid, and the rate used to turn it into the table's currency. */
+export interface Conversion { currency: string; totalMinor: number; rate: string; rateDate: string | null; source: string | null }
+export interface FxRate { from: string; to: string; rate: string; rateDate: string; askedFor: string; source: string }
+export interface InviteLinkStatus { active: boolean; expiresAt: string | null; joins: number; url?: string; token?: string }
+export interface InvitePreview { groupId: UUID; groupName: string; memberCount: number; invitedBy: string; alreadyMember: boolean }
 export interface ActivityItem {
   id: UUID; type: string; actorId: UUID; actorName: string; groupId: UUID | null; groupName: string | null;
   expenseId: UUID | null; summary: string; createdAt: string; unread: boolean;

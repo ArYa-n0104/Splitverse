@@ -51,7 +51,7 @@ public class AdminService {
     public record Stats(long accounts, long confirmed, long waitingForConfirmation, long invitedOnly, long locked,
                         long withTwoStep, long signUpsLast7Days, long signUpsLast30Days,
                         long activeLast7Days, long activeLast30Days,
-                        long tables, long expenses, long payments, List<Day> signUpsByDay) {}
+                        long tables, long expenses, long payments, long demosLast7Days, List<Day> signUpsByDay) {}
 
     public Stats stats() {
         record Row(long accounts, long confirmed, long waiting, long invited, long locked, long twoStep, long s7, long s30) {}
@@ -64,18 +64,21 @@ public class AdminService {
                        count(*) FILTER (WHERE status = 'ACTIVE' AND totp_enabled) AS two_step,
                        count(*) FILTER (WHERE status <> 'INVITED' AND created_at > now() - interval '7 days') AS s7,
                        count(*) FILTER (WHERE status <> 'INVITED' AND created_at > now() - interval '30 days') AS s30
-                FROM users""").query(Row.class).single();
+                FROM users WHERE demo_expires_at IS NULL""").query(Row.class).single();
         long a7 = active("7 days"), a30 = active("30 days");
-        long tables = jdbc.sql("SELECT count(*) FROM expense_groups WHERE deleted_at IS NULL").query(Long.class).single();
-        long expenses = jdbc.sql("SELECT count(*) FROM expenses WHERE kind = 'EXPENSE' AND deleted_at IS NULL").query(Long.class).single();
-        long payments = jdbc.sql("SELECT count(*) FROM expenses WHERE kind = 'PAYMENT' AND deleted_at IS NULL").query(Long.class).single();
+        String real = " AND created_by NOT IN (SELECT id FROM users WHERE demo_expires_at IS NOT NULL)";
+        long tables = jdbc.sql("SELECT count(*) FROM expense_groups WHERE deleted_at IS NULL" + real).query(Long.class).single();
+        long expenses = jdbc.sql("SELECT count(*) FROM expenses WHERE kind = 'EXPENSE' AND deleted_at IS NULL" + real).query(Long.class).single();
+        long payments = jdbc.sql("SELECT count(*) FROM expenses WHERE kind = 'PAYMENT' AND deleted_at IS NULL" + real).query(Long.class).single();
+        long demos = jdbc.sql("SELECT count(*) FROM audit_events WHERE event = 'DEMO_STARTED' AND created_at > now() - interval '7 days'")
+                .query(Long.class).single();
         List<Day> days = jdbc.sql("""
                 SELECT d::date AS day, count(u.id) AS sign_ups
                 FROM generate_series(current_date - 13, current_date, interval '1 day') d
-                LEFT JOIN users u ON u.created_at::date = d::date AND u.status <> 'INVITED'
+                LEFT JOIN users u ON u.created_at::date = d::date AND u.status <> 'INVITED' AND u.demo_expires_at IS NULL
                 GROUP BY d ORDER BY d""").query(Day.class).list();
         return new Stats(u.accounts(), u.confirmed(), u.waiting(), u.invited(), u.locked(), u.twoStep(), u.s7(), u.s30(),
-                a7, a30, tables, expenses, payments, days);
+                a7, a30, tables, expenses, payments, demos, days);
     }
 
     private long active(String window) {

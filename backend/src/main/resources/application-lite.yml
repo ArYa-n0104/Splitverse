@@ -40,6 +40,12 @@ splitmint:
   mail-enabled: ${MAIL_ENABLED:false}
   mail-log: ${MAIL_LOG:true}
   recurring-cron: ${RECURRING_CRON:0 5 0 * * *}
+  # Old demos are cleared once a day and at start-up, and the monthly email is tried every 6 hours in the
+  # first week of the month (and at start-up), so these jobs rarely wake the free database.
+  demo:
+    cleanup-cron: ${DEMO_CLEANUP_CRON:0 40 3 * * *}
+  summary:
+    cron: ${SUMMARY_CRON:0 20 */6 * * *}
   receipts:
     storage: ${RECEIPT_STORAGE:database}
     max-total-mb: ${RECEIPTS_MAX_TOTAL_MB:300}

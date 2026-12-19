@@ -19,6 +19,7 @@ import SearchPage from './pages/Search';
 import SettingsPage from './pages/Settings';
 import InsightsPage from './pages/Insights';
 import AdminPage from './pages/Admin';
+import { JoinPage, PENDING_JOIN } from './components/Invite';
 
 export default function App() {
   const me = useMe();
@@ -30,6 +31,10 @@ export default function App() {
     openOutbox(userId);
     if (userId) flush().then((n) => { if (n) qc.invalidateQueries(); });
   }, [userId, qc]);
+  // Someone opened a join link before signing in: once they're in, take them back to it.
+  const signedOut = !me.isLoading && !me.data;
+  if (signedOut && loc.pathname.startsWith('/join/')) localStorage.setItem(PENDING_JOIN, loc.pathname);
+  const pendingJoin = userId ? localStorage.getItem(PENDING_JOIN) : null;
   if (me.isLoading) return <div className="empty">{t('Loading…')}</div>;
   const user = me.data ?? null;
 
@@ -45,7 +50,8 @@ export default function App() {
       <Route path="/verify-email" element={<VerifyEmail />} />
       {user ? (
         <Route element={<Shell me={user} />}>
-          <Route path="/dashboard" element={<DashboardPage me={user} />} />
+          <Route path="/dashboard" element={pendingJoin && /^\/join\/[\w-]+$/.test(pendingJoin) ? <Navigate to={pendingJoin} replace /> : <DashboardPage me={user} />} />
+          <Route path="/join/:token" element={<JoinPage />} />
           <Route path="/groups" element={<GroupsPage />} />
           <Route path="/groups/:id" element={<GroupPage me={user} />} />
           <Route path="/friends" element={<FriendsPage />} />

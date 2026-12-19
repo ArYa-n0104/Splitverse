@@ -44,3 +44,9 @@ services:
       # "true" makes admins use two-step sign-in. Off by default.
       - key: ADMIN_REQUIRE_2FA
         value: "false"
+      # "Try it without signing up". "false" hides the button and turns the demo off.
+      - key: DEMO_ENABLED
+        value: "true"
+      # Most monthly summary emails sent in one day. Brevo's free plan allows 300 emails a day in all.
+      - key: SUMMARY_DAILY_CAP
+        value: "250"

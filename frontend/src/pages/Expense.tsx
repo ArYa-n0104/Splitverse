@@ -78,6 +78,15 @@ export default function ExpensePage({ me }: { me: Me }) {
             <div>
               <h1 className="tight">{e.description}</h1>
               <div className="big"><Money minor={e.totalMinor} currency={e.currency} /></div>
+              {e.conversion && (
+                <div className="small fx-note">
+                  {t('Paid as')} <Money minor={e.conversion.totalMinor} currency={e.conversion.currency} />{' '}
+                  {t('at 1 {cur} = {rate} {home}', { cur: e.conversion.currency, rate: e.conversion.rate, home: e.currency })}
+                  {e.conversion.rateDate && <> · {e.conversion.source === 'frankfurter'
+                    ? t('European Central Bank rate for {date}', { date: e.conversion.rateDate })
+                    : t('rate typed in by hand')}</>}
+                </div>
+              )}
               <div className="muted small">
                 {new Date(e.date + 'T00:00:00').toLocaleDateString(undefined, { dateStyle: 'medium' })}
                 {e.groupId && <> · <Link to={`/groups/${e.groupId}`}>{e.groupName}</Link></>}

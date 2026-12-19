@@ -78,16 +78,17 @@ public class UserRepository {
         jdbc.sql("UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = ?").param(id).update();
     }
 
-    public void updateProfile(UUID id, String displayName, String currency, Boolean reminderEmails) {
+    public void updateProfile(UUID id, String displayName, String currency, Boolean reminderEmails, Boolean monthlySummary) {
         jdbc.sql("UPDATE users SET display_name = COALESCE(?, display_name), default_currency = COALESCE(?, default_currency), "
-                        + "reminder_emails = COALESCE(?, reminder_emails), updated_at = now() WHERE id = ?")
-                .params(displayName, currency, reminderEmails, id).update();
+                        + "reminder_emails = COALESCE(?, reminder_emails), monthly_summary = COALESCE(?, monthly_summary), "
+                        + "updated_at = now() WHERE id = ?")
+                .params(displayName, currency, reminderEmails, monthlySummary, id).update();
     }
 
-    public record Prefs(String upiId, boolean reminderEmails) {}
+    public record Prefs(String upiId, boolean reminderEmails, boolean monthlySummary, java.time.OffsetDateTime demoExpiresAt) {}
 
     public Prefs prefs(UUID id) {
-        return jdbc.sql("SELECT upi_id, reminder_emails FROM users WHERE id = ?").param(id).query(Prefs.class).single();
+        return jdbc.sql("SELECT upi_id, reminder_emails, monthly_summary, demo_expires_at FROM users WHERE id = ?").param(id).query(Prefs.class).single();
     }
 
     public void setTotp(UUID id, String secretEnc, boolean enabled) {

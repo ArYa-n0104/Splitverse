@@ -5,6 +5,7 @@ import { errorText, post } from '../lib/api';
 import type { Me } from '../lib/types';
 import { ErrorBox, Field, Logo } from '../components/ui';
 import { PlateArt } from './Landing';
+import { DemoButton } from '../components/Demo';
 
 function AuthFrame({ title, sub, children }: { title: string; sub?: React.ReactNode; children: React.ReactNode }) {
   return (
@@ -43,6 +44,7 @@ export function Login() {
   const [step, setStep] = useState<'password' | 'code'>('password');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const joining = (params.get('next') ?? '').startsWith('/join/');
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -67,8 +69,8 @@ export function Login() {
   }
 
   return (
-    <AuthFrame title={step === 'password' ? 'Welcome back' : 'One more step'}
-      sub={step === 'password' ? <>New here? <Link to="/register">Create an account</Link></> : 'Enter the 6-digit code from your authenticator app, or one of your recovery codes.'}>
+    <AuthFrame title={step === 'password' ? (joining ? 'Sign in to join the table' : 'Welcome back') : 'One more step'}
+      sub={step === 'password' ? <>New here? <Link to="/register">Create an account</Link>{joining && ', then open the link again or sign in here.'}</> : 'Enter the 6-digit code from your authenticator app, or one of your recovery codes.'}>
       <form onSubmit={submit}>
         <ErrorBox error={error} />
         {step === 'password' ? (
@@ -82,6 +84,7 @@ export function Login() {
         <button className="btn block" disabled={busy}>{busy ? 'Checking…' : step === 'password' ? 'Sign in' : 'Verify'}</button>
         <p className="small muted gap-top"><Link to="/forgot-password">Forgot your password?</Link></p>
       </form>
+      {step === 'password' && <div className="demo-alt"><span>or</span><DemoButton className="btn ghost block" /></div>}
     </AuthFrame>
   );
 }

@@ -29,7 +29,7 @@ public class GroupController {
     public record BudgetRequest(Long amountMinor, @Size(min = 3, max = 3) String currency) {}
     public record UpdateRequest(@Size(max = 80) String name, @Size(max = 16) String kind,
                                 @Size(min = 3, max = 3) String defaultCurrency, Boolean simplifyDebts,
-                                Boolean editApproval) {}
+                                Boolean editApproval, Boolean tripMode) {}
 
     @GetMapping
     public List<GroupService.GroupListItem> list() { return groups.list(CurrentUser.id()); }
@@ -55,7 +55,7 @@ public class GroupController {
 
     @PatchMapping("/{id}")
     public GroupService.GroupDetail update(@PathVariable UUID id, @Valid @RequestBody UpdateRequest r) {
-        groups.update(CurrentUser.id(), id, r.name(), r.kind(), r.defaultCurrency(), r.simplifyDebts(), r.editApproval());
+        groups.update(CurrentUser.id(), id, r.name(), r.kind(), r.defaultCurrency(), r.simplifyDebts(), r.editApproval(), r.tripMode());
         return groups.detail(CurrentUser.id(), id);
     }
 

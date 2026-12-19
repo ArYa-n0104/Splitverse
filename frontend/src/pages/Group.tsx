@@ -12,6 +12,7 @@ import RemindButton from '../components/RemindButton';
 import { InsightsView } from './Insights';
 import { BudgetBar, BudgetCard, ImportCard, PendingPayments, TableChanges, WhyButton } from '../components/Extras';
 import { t } from '../lib/i18n';
+import { InviteLinkCard } from '../components/Invite';
 
 type Tab = 'expenses' | 'balances' | 'insights' | 'people' | 'settings';
 const TAB_LABEL: Record<Tab, string> = { expenses: 'Expenses', balances: 'Balances', insights: 'Insights', people: 'People', settings: 'Settings' };
@@ -69,6 +70,7 @@ export default function GroupPage({ me }: { me: Me }) {
       {tab === 'balances' && <Balances d={d} me={me} onSettle={(x) => setSettle(x)} />}
       {tab === 'insights' && <InsightsView me={me} groupId={id} defaultCurrency={d.group.defaultCurrency} />}
       {tab === 'people' && <People d={d} me={me} />}
+      {tab === 'people' && d.iAmOwner && <InviteLinkCard d={d} />}
       {tab === 'settings' && <Settings d={d} />}
 
       {settle && (
@@ -193,7 +195,7 @@ function Settings({ d }: { d: GroupDetail }) {
   const qc = useQueryClient();
   const nav = useNavigate();
   const { list } = useCurrencies();
-  const [form, setForm] = useState({ name: d.group.name, kind: d.group.kind, defaultCurrency: d.group.defaultCurrency, simplifyDebts: d.group.simplifyDebts, editApproval: d.group.editApproval });
+  const [form, setForm] = useState({ name: d.group.name, kind: d.group.kind, defaultCurrency: d.group.defaultCurrency, simplifyDebts: d.group.simplifyDebts, editApproval: d.group.editApproval, tripMode: !!d.group.tripMode });
   const [msg, setMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => setMsg(null), [form]);
@@ -245,6 +247,10 @@ function Settings({ d }: { d: GroupDetail }) {
           <input type="checkbox" checked={form.editApproval} disabled={!d.iAmOwner} onChange={(e) => setForm({ ...form, editApproval: e.target.checked })} />
           {t('Ask for approval: edits and deletes wait until someone else in the expense, or the owner, approves them')}
           {!d.iAmOwner && <span className="muted small"> {t('(only the owner can change this)')}</span>}
+        </label>
+        <label className="inline-check field">
+          <input type="checkbox" checked={form.tripMode} onChange={(e) => setForm({ ...form, tripMode: e.target.checked })} />
+          {t('Trip mode: expenses paid in another currency are turned into {cur} at that day\'s exchange rate, so everyone settles in {cur}', { cur: form.defaultCurrency })}
         </label>
         <button className="btn">{t('Save changes')}</button>
       </form>

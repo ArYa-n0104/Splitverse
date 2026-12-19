@@ -52,20 +52,22 @@ public class AccountService {
     }
 
     public record Me(UUID id, String email, String displayName, String defaultCurrency, boolean twoFactorEnabled,
-                     int recoveryCodesLeft, String upiId, boolean reminderEmails, boolean admin) {}
+                     int recoveryCodesLeft, String upiId, boolean reminderEmails, boolean admin,
+                     boolean monthlySummary, java.time.OffsetDateTime demoUntil) {}
     public record TotpSetup(String secret, String otpauthUri) {}
 
     public Me me(UUID id) {
         User u = users.require(id);
         var prefs = users.prefs(id);
         return new Me(u.id(), u.email(), u.displayName(), u.defaultCurrency(), u.totpEnabled(),
-                u.totpEnabled() ? recoveryCodes.remaining(id) : 0, prefs.upiId(), prefs.reminderEmails(), adminGuard.isAdmin(u));
+                u.totpEnabled() ? recoveryCodes.remaining(id) : 0, prefs.upiId(), prefs.reminderEmails(), adminGuard.isAdmin(u),
+                prefs.monthlySummary(), prefs.demoExpiresAt());
     }
 
-    public Me updateProfile(UUID id, String displayName, String currency, Boolean reminderEmails) {
+    public Me updateProfile(UUID id, String displayName, String currency, Boolean reminderEmails, Boolean monthlySummary) {
         String name = Validation.text(displayName, 80, false, "name");
         String cur = currency == null ? null : Currencies.require(currency);
-        users.updateProfile(id, name, cur, reminderEmails);
+        users.updateProfile(id, name, cur, reminderEmails, monthlySummary);
         return me(id);
     }
 

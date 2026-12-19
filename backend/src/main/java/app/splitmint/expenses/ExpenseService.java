@@ -101,7 +101,47 @@ public class ExpenseService {
                 e.notes(), SplitType.valueOf(e.splitType()), e.groupId(), groupName(e.groupId()), payers, shares,
                 e.repeatInterval(), e.nextRepeatOn(), e.recurringSourceId(), receipt, comments, e.createdBy(),
                 e.createdAt(), e.updatedAt(), e.deletedAt(), e.version(), users.summaries(ids),
-                e.paymentMethod(), e.paymentStatus(), openChange(me, id));
+                e.paymentMethod(), e.paymentStatus(), openChange(me, id), conversion(id));
+    }
+
+    private Conversion conversion(UUID id) {
+        record F(String fxCurrency, Long fxTotalMinor, java.math.BigDecimal fxRate, LocalDate fxRateDate, String fxSource) {}
+        F f = jdbc.sql("SELECT fx_currency, fx_total_minor, fx_rate, fx_rate_date, fx_source FROM expenses WHERE id = ?")
+                .param(id).query(F.class).single();
+        return f.fxCurrency() == null ? null
+                : new Conversion(f.fxCurrency(), f.fxTotalMinor(), f.fxRate().stripTrailingZeros().toPlainString(), f.fxRateDate(), f.fxSource());
+    }
+
+    /**
+     * Trip mode. The client converts every amount into the table's currency, so balances and settling up work
+     * as usual; here we check that the converted total really is the original times the rate, and keep both.
+     */
+    private void checkConversion(ExpenseRequest r) {
+        Conversion c = r.conversion();
+        if (c == null) return;
+        if (r.groupId() == null) throw ApiException.badRequest("conversion_needs_table", "Converting currencies is part of a table's trip mode");
+        record G(String defaultCurrency, boolean convertToHome) {}
+        G g = jdbc.sql("SELECT default_currency, convert_to_home FROM expense_groups WHERE id = ?").param(r.groupId()).query(G.class).single();
+        if (!g.convertToHome()) throw ApiException.badRequest("trip_mode_off", "Turn on trip mode for this table first");
+        if (!g.defaultCurrency().equals(r.currency()))
+            throw ApiException.badRequest("conversion_currency", "Converted expenses are kept in the table's currency, " + g.defaultCurrency());
+        String from = Currencies.require(c.currency());
+        if (from.equals(r.currency())) throw ApiException.badRequest("conversion_currency", "Pick a different currency to convert from");
+        java.math.BigDecimal rate = FxService.parseRate(c.rate());
+        long expected = FxService.convert(c.totalMinor(), from, r.currency(), rate);
+        if (expected != r.totalMinor())
+            throw ApiException.badRequest("conversion_mismatch", "The converted amount doesn't match the rate. Try again.");
+        if (c.source() != null && !List.of("frankfurter", "manual").contains(c.source()))
+            throw ApiException.badRequest("conversion_source", "Unknown rate source");
+    }
+
+    private void saveConversion(UUID id, ExpenseRequest r) {
+        Conversion c = r.conversion();
+        jdbc.sql("UPDATE expenses SET fx_currency = ?, fx_total_minor = ?, fx_rate = ?, fx_rate_date = ?, fx_source = ? WHERE id = ?")
+                .params(c == null ? null : c.currency(), c == null ? null : c.totalMinor(),
+                        c == null ? null : FxService.parseRate(c.rate()), c == null ? null : (c.rateDate() == null ? r.date() : c.rateDate()),
+                        c == null ? null : (c.source() == null ? "manual" : c.source()), id)
+                .update();
     }
 
     /** Lists expenses visible to me, optionally only one group's, or only ones shared with one person. */
@@ -180,7 +220,9 @@ public class ExpenseService {
     public UUID create(UUID me, ExpenseRequest r, String idemKey) {
         UUID id = UUID.randomUUID();
         Validated v = validate(me, r, id);
+        checkConversion(r);
         insert(id, r.groupId(), "EXPENSE", v, me, null);
+        saveConversion(id, r);
         revision(id, "ADDED", me, null, describe(snap(v)));
         if (idemKey != null)
             jdbc.sql("INSERT INTO idempotency_keys(user_id, idem_key, expense_id) VALUES (?,?,?)").params(me, idemKey, id).update();
@@ -210,9 +252,13 @@ public class ExpenseService {
         if (r.version() != e.version()) throw stale();
         requireNoOpenChange(id);
         Validated v = validate(me, r, id);
+        checkConversion(r);
         Snap before = snap(id);
         List<String> changes = diff(before, snap(v));
-        if (changes.isEmpty()) return null;
+        if (changes.isEmpty()) {
+            saveConversion(id, r);
+            return null;
+        }
         Set<UUID> affected = new LinkedHashSet<>(before.paid().keySet());
         affected.addAll(before.owed().keySet());
         affected.addAll(v.paid().keySet());
@@ -222,6 +268,7 @@ public class ExpenseService {
             return requestChange(me, e, "EDIT", payload, changes);
         }
         applyUpdate(me, e, r.version(), v, before, changes, null);
+        saveConversion(id, r);
         return null;
     }
 
@@ -817,6 +864,7 @@ public class ExpenseService {
                     Validated v = validate(c.requestedBy(), r, e.id());
                     Snap before = snap(e.id());
                     applyUpdate(c.requestedBy(), e, c.baseVersion(), v, before, diff(before, snap(v)), me);
+                    saveConversion(e.id(), r);
                 }
             }
             case "REJECTED" -> activity.record(me, "CHANGE_REJECTED", e.groupId(), e.id(),

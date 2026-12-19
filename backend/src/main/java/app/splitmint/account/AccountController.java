@@ -28,7 +28,8 @@ public class AccountController {
         this.audit = audit;
     }
 
-    public record ProfileRequest(@Size(max = 80) String displayName, @Size(min = 3, max = 3) String defaultCurrency, Boolean reminderEmails) {}
+    public record ProfileRequest(@Size(max = 80) String displayName, @Size(min = 3, max = 3) String defaultCurrency, Boolean reminderEmails,
+                                 Boolean monthlySummary) {}
     public record PasswordRequest(@Size(max = 128) String currentPassword, @Size(max = 128) String newPassword) {}
     public record CodeRequest(@Size(max = 32) String code) {}
     public record DisableRequest(@Size(max = 128) String password, @Size(max = 32) String code) {}
@@ -39,7 +40,7 @@ public class AccountController {
 
     @PatchMapping
     public AccountService.Me update(@Valid @RequestBody ProfileRequest r) {
-        return accounts.updateProfile(CurrentUser.id(), r.displayName(), r.defaultCurrency(), r.reminderEmails());
+        return accounts.updateProfile(CurrentUser.id(), r.displayName(), r.defaultCurrency(), r.reminderEmails(), r.monthlySummary());
     }
 
     @PostMapping("/password")

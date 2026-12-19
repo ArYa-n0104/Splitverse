@@ -30,7 +30,15 @@ public final class ExpenseDtos {
             @NotEmpty @Size(max = 100) List<@Valid PayerDto> payers,
             @NotEmpty @Size(max = 100) List<@Valid ShareDto> shares,
             String repeat,
-            Long version) {}
+            Long version,
+            @Valid Conversion conversion) {}
+
+    /**
+     * Trip mode: the amounts above are already in the table's currency; this says what they were before,
+     * and the rate used (table-currency units for one unit of the original currency).
+     */
+    public record Conversion(@NotBlank @Size(min = 3, max = 3) String currency, @Positive long totalMinor,
+                             @NotBlank @Size(max = 24) String rate, LocalDate rateDate, @Size(max = 16) String source) {}
 
     public record PaymentRequest(
             UUID groupId,
@@ -61,7 +69,8 @@ public final class ExpenseDtos {
                                 ReceiptInfo receipt, List<Comment> comments, UUID createdBy,
                                 OffsetDateTime createdAt, OffsetDateTime updatedAt, OffsetDateTime deletedAt,
                                 long version, List<UserSummary> people,
-                                String paymentMethod, String paymentStatus, PendingChange pendingChange) {}
+                                String paymentMethod, String paymentStatus, PendingChange pendingChange,
+                                Conversion conversion) {}
 
     /** A change to an expense that waits for someone else's approval. */
     public record PendingChange(UUID id, UUID expenseId, String description, String kind, UUID requestedBy,

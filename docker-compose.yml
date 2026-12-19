@@ -35,6 +35,10 @@ x-app: &app
     # Emails of confirmed accounts that may open /admin. Empty = no admins.
     ADMIN_EMAILS: ${ADMIN_EMAILS:-}
     ADMIN_REQUIRE_2FA: ${ADMIN_REQUIRE_2FA:-false}
+    # "Try it without signing up" (false turns it off), trip-mode exchange rates, and the monthly email.
+    DEMO_ENABLED: ${DEMO_ENABLED:-true}
+    FX_ENABLED: ${FX_ENABLED:-true}
+    SUMMARY_DAILY_CAP: ${SUMMARY_DAILY_CAP:-250}
 
 services:
   db:

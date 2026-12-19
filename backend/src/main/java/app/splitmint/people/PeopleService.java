@@ -28,6 +28,9 @@ public class PeopleService {
         String name = Validation.text(rawName, 80, false, "name");
         User inviter = users.require(me);
         if (email.equals(inviter.email())) throw ApiException.badRequest("self", "That's your own email");
+        // Demo people live in their own throwaway world: nobody can add them, and they can't add anyone.
+        if (app.splitmint.demo.DemoService.isDemoEmail(email) || app.splitmint.demo.DemoService.isDemoEmail(inviter.email()))
+            throw ApiException.badRequest("demo_people", "Demo accounts can't be added to real tables");
         var existing = users.findByEmail(email);
         if (existing.isPresent()) {
             if (existing.get().active())

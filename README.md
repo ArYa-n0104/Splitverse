@@ -8,6 +8,10 @@ Splitmint is a web app for shared expenses: flatmates, trips, couples and friend
 
 The name joins *split* with *mint* (fresh, and a nod to money being minted): a word that says "splitting costs" without borrowing anyone's name. It is a portfolio project built from scratch. The name, logo, colours, layout, wording and illustrations are original to this project. It is **not affiliated with, endorsed by or based on the assets of Splitwise** or any other expense-sharing product, and it uses none of their code, design, screenshots or text. The feature set (splitting expenses among a group) is a common idea shared by many apps. The name Splitwise appears in this project only to say which export file the import feature reads.
 
+![A 35-second tour: trying the demo, adding a bill split by shares, and settling up by UPI](docs/demo.gif)
+
+*A 35-second tour, recorded from the app with its made-up demo data: "Try it without signing up", adding a bill split by shares, and settling up with a UPI QR code.*
+
 ![Home page](docs/screenshots/00-home.png)
 
 ![Overview](docs/screenshots/03-overview.png)
@@ -26,6 +30,10 @@ The name joins *split* with *mint* (fresh, and a nod to money being minted): a w
 | ![Edit waiting for approval, with history](docs/screenshots/19-edit-waiting-for-approval.png) | ![Import from Splitwise](docs/screenshots/18-import-from-splitwise.png) |
 | ![Dark mode](docs/screenshots/20-dark-mode.png) | ![Hindi](docs/screenshots/21-hindi.png) |
 
+| | |
+|---|---|
+| ![Trip mode: paying in baht, saved in rupees](docs/screenshots/23-trip-mode-rate.png) | ![A join link with a QR code and WhatsApp sharing](docs/screenshots/25-join-link.png) |
+
 More in [`docs/screenshots`](docs/screenshots) (admin page, full home page, home page on a phone, sign-up, expense detail with comments, settle up, activity, table budget, mobile).
 
 ---
@@ -38,7 +46,7 @@ More in [`docs/screenshots`](docs/screenshots) (admin page, full home page, home
 - **Balances** per table, per person and overall, in every currency you used.
 - **Simplify debts.** Per table, you can turn on settling the whole table in the fewest transfers.
 - **Settle up**: record a payment in cash or by bank transfer. It counts against balances like any other entry.
-- **Multiple currencies.** Each expense keeps its own currency, and balances are kept per currency. Splitmint never converts at a made-up rate.
+- **Multiple currencies.** Each expense keeps its own currency, and balances are kept per currency. Splitmint only converts when a table's trip mode is on, and then at a real day's rate that it shows and saves.
 - **Recurring expenses**: weekly, fortnightly, monthly or yearly. A background job creates each new copy, once.
 - **Receipts**: upload a JPEG, PNG or PDF and view it later.
 - **Scan a bill.** Take or pick a photo of a printed bill, and Splitmint reads the shop name, total (after tax), date and line items, guesses the category, and fills in the form for you to check. The photo is attached as the receipt. Reading runs on the server with the open-source Tesseract engine: no paid OCR service and no outside API.
@@ -63,6 +71,13 @@ Added in round four:
 - **Beige by default, a charcoal dark mode, and Hindi.** The app opens in beige; choose dark or follow the device, and English or हिन्दी, in Settings. Messages from the server stay in English for now.
 - **Admin pages, without a peek at anyone's money.** An account becomes an admin only when its email is in `ADMIN_EMAILS` on the server. Two-step sign-in is suggested on the page and can be made compulsory with `ADMIN_REQUIRE_2FA=true`. Admins see counts (accounts, sign-ups, active people, tables, expenses), look up an account by exact email to lock, unlock or resend its confirmation, and read the security log. They can't see expenses, amounts, balances, receipts or UPI IDs, and every admin action is itself logged.
 - **Accessible.** Keyboard-only use (skip link, focus kept inside dialogs and returned after), screen reader labels, at least 4.5:1 contrast in both themes, reduced motion respected, and automated axe-core checks in the browser tests.
+
+Added in round seven:
+
+- **Try it without signing up.** A button on the home page and the sign-in page opens a private demo: four made-up people, a flat, a Goa trip and a Bangkok trip, already full of expenses, payments and a budget. Every visitor gets their own copy, so nobody sees anyone else's changes. A banner on every page says it's a demo. Nothing in it is real or emailed, and it is deleted within a day (an hourly job removes demos older than 24 hours). In a demo you can't set a UPI ID, a password or two-step sign-in, add real people, make join links, upload files or open the admin pages, and you can add at most 300 expenses and payments. The server makes at most `DEMO_DAILY_LIMIT` demos a day (200 by default), and `DEMO_ENABLED=false` hides the button and turns it off.
+- **Trip mode.** Turn it on in a table's Settings. You can then add an expense in the currency you really paid in, say THB 850 at a night market. Splitmint fetches that day's rate, turns the amount into the table's currency, and saves both: the rupee amount that counts toward balances, and the original amount with the rate and date used, shown on the expense. Everyone still settles in rupees. The rates are the European Central Bank's daily reference rates from [Frankfurter](https://frankfurter.dev), which is free and needs no key or card. Each rate is fetched once and kept in the database. If it can't be reached, or for a weekend or holiday (when the bank publishes nothing new), you can type the rate from your bill or card statement instead, and the expense notes that you typed it. The server checks the conversion itself, so a wrong rate or a rounding trick is refused.
+- **A monthly email summary.** Early each month, everyone gets a short email: their share of last month's spending, where it went (the top three tables) and who owes whom today. It can be turned off in Settings. It's sent only while email is on, never to demo accounts, and to at most `SUMMARY_DAILY_CAP` people a day (250 by default), to stay inside Brevo's free 300 emails a day. A free server that's asleep on the 1st sends it when it next wakes up during the first week of the month.
+- **Join by QR code or WhatsApp.** A table's owner can make a join link in the People tab. It comes as a QR code to show across the table, a WhatsApp share button and a copy button. Anyone who opens it is asked to sign in or make an account, then sees the table's name and who invited them before they join. Links stop working after 7 days, the owner can turn one off at any time, a new link replaces the old one, and only a hash of the link is stored. A table can't grow past 100 people this way.
 
 ## Security
 
@@ -224,6 +239,9 @@ All set by environment variable (see `.env.example` and `backend/src/main/resour
 | `FORWARD_HEADERS` | `native` behind a reverse proxy, so the real client IP is used for rate limits and the audit log |
 | `ADMIN_EMAILS` | Comma-separated emails of confirmed accounts that may open `/admin`. Empty means no admins; there are no built-in admin accounts. |
 | `ADMIN_REQUIRE_2FA` | `false` by default. `true` makes admins turn on two-step sign-in and sign in with a code before the admin pages open. |
+| `DEMO_ENABLED`, `DEMO_DAILY_LIMIT` | "Try it without signing up": `true` by default (`false` hides the button and turns it off), and at most 200 new demos a day |
+| `FX_ENABLED`, `FX_URL` | Trip mode's exchange rates. `true` and `https://api.frankfurter.dev/v1` by default. With `false`, people type the rate themselves. |
+| `SUMMARY_DAILY_CAP`, `SUMMARY_TIME_ZONE` | The monthly email: at most 250 a day by default, and the month is counted in `Asia/Kolkata` time |
 | `PROXY_SECRET` | Only with the page on Vercel: at least 24 random characters, the same as `SPLITMINT_PROXY_SECRET` in Vercel. Requests carrying it may name the visitor's address in `X-Vercel-Forwarded-For`. Empty turns this off. |
 | `UPLOAD_DIR` | Where receipts are stored when no S3 bucket is set |
 | `RECEIPT_STORAGE` | `auto` (S3 if `S3_BUCKET` is set, else `UPLOAD_DIR`), `file`, `s3` or `database` (inside Postgres; the `lite` default) |
@@ -278,17 +296,19 @@ The Redis and S3 tests run when those are available: `REDIS_TEST_URL` (default `
 | `ProxySecretApiTest` (real HTTP + Postgres) | 1 | Behind Vercel each visitor keeps their own rate limit, and a wrong secret can't be used to dodge it |
 | `AdminApiTest` (real HTTP + Postgres) | 4 | Only listed, confirmed accounts get in (others get a 404), with a password sign-in by default; an admin can't open anyone's table, expense, receipt, CSV or pay link, and the admin pages return no amounts or UPI IDs; locking signs the person out and unlocking lets them back in, both logged; a resent confirmation keeps the password the person chose and the old link stops working |
 | `AdminTwoStepRequiredApiTest` (real HTTP + Postgres) | 1 | With `ADMIN_REQUIRE_2FA=true`, an admin needs two-step sign-in on and a sign-in that used a code |
+| `FiveAdditionsApiTest` (real HTTP + Postgres) | 4 | The demo is private to each visitor, blocks UPI, password, 2FA, people, join links and admin, can't be pulled into a real table, sends no email and is fully deleted after a day; trip mode with a stand-in rate service (rates cached, outages and missing currencies reported, conversion checked and stored, balances in rupees); the monthly summary's wording, once a month, and the opt-out; join links only for the owner, sign-in needed, replaced, turned off and expired |
 | `money.test.ts` (Vitest) | 5 | Exact money parsing and the client-side split preview |
 | `itemsplit.test.ts` (Vitest) | 3 | Tax and tip shared in proportion, never a paisa lost or invented, discounts |
 | `quickadd.test.ts` (Vitest) | 5 | The plain-words parser: amounts, currencies, who paid, dates, names it doesn't know |
 | `wake.test.ts` (Vitest) | 5 | The "Waking up the server…" note shows only for a slow first request or after a quiet spell, never for a slow scan on an awake server; the wake-up ping never throws |
+| `fx.test.ts` (Vitest) | 3 | Trip mode's conversion rounds exactly like the server, split amounts are rescaled without losing a paisa, only valid rates are accepted |
 | `i18n.test.ts` (Vitest) | 2 | Every Hindi sentence keeps the English sentence's {placeholders}; language switching and fallback |
 | `scripts/smoke.py` | 19 checks | End-to-end run against a live server: sign-up through settle-up and export |
-| `e2e/` (Playwright, Chromium) | 18 | Sign-up from the email link and a percent split, UPI QR and link then "I've paid" and the receiver confirming, scanning a bill, live updates, reminders, insights, phone layout, plain-words entry and a budget warning, "Why?", edit approval with history, Splitwise import (and a second import refused), adding an expense offline and it arriving once, keyboard-only use, axe-core accessibility checks of five screens in light, dark and Hindi, and of the home page, sign-in and sign-up, plus an admin finding an account, hiding the two-step note and locking and unlocking the account, with an axe check of the admin page |
+| `e2e/` (Playwright, Chromium) | 21 | Sign-up from the email link and a percent split, UPI QR and link then "I've paid" and the receiver confirming, scanning a bill, live updates, reminders, insights, phone layout, plain-words entry and a budget warning, "Why?", edit approval with history, Splitwise import (and a second import refused), adding an expense offline and it arriving once, keyboard-only use, axe-core accessibility checks of five screens in light, dark and Hindi, and of the home page, sign-in and sign-up, plus an admin finding an account, hiding the two-step note and locking and unlocking the account, with an axe check of the admin page; a visitor trying the demo and leaving it for sign-up; a join link with its QR code and WhatsApp link, a signed-out visitor sent to sign in, a friend joining and the link turned off; trip mode turning baht into rupees with the original kept |
 | `scripts/check-prod.sh` | 10 checks | The production stack: HTTPS, http→https redirect, security headers, only Caddy reachable from outside, the database unreachable even from Caddy, sign-up confirmed through the mail log, live updates through Caddy, Secure cookies, a backup that `pg_restore` can read |
 | `scripts/check-lite.sh` | 7 checks | The Render setup under 512 MB, no swap and a tenth of a CPU: start-up time, keep-alive address, sign-up through the log, a receipt stored in Postgres and shrunk, a bill scanned, peak memory, no idle database connections, and keep-alive visits that never touch the database |
 
-Totals: 81 server tests, 20 web unit tests, 18 browser tests, 10 production checks, 7 lite checks.
+Totals: 85 server tests, 23 web unit tests, 21 browser tests, 10 production checks, 7 lite checks.
 
 CI is described in `.github/workflows/ci.yml` (tests with Postgres, Redis and Tesseract, build, `npm audit`, Docker build). A second job builds the image on a native arm64 runner, the same kind of processor as Oracle's free server, starts the production stack and runs `scripts/check-prod.sh` against it. A third runs `scripts/check-lite.sh` with Render's free-plan limits. All three run on every push to GitHub.
 

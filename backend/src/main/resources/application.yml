@@ -104,6 +104,19 @@ splitmint:
     max-image-side: ${RECEIPT_MAX_SIDE:0}
   # When repeating expenses are added (Spring cron: second minute hour day month weekday).
   recurring-cron: ${RECURRING_CRON:0 5 * * * *}
+  # "Try it without signing up": each visitor gets a private set of made-up tables that is deleted within a day.
+  demo:
+    enabled: ${DEMO_ENABLED:true}
+    # At most this many demos a day, so a script can't fill the free database.
+    daily-limit: ${DEMO_DAILY_LIMIT:200}
+  # Trip mode's exchange rates: Frankfurter (European Central Bank daily rates), free and without a key.
+  fx:
+    enabled: ${FX_ENABLED:true}
+    url: ${FX_URL:https://api.frankfurter.dev/v1}
+  # The monthly email summary, sent on days 1 to 7 of each month while email is on.
+  summary:
+    daily-cap: ${SUMMARY_DAILY_CAP:250}
+    zone: ${SUMMARY_TIME_ZONE:Asia/Kolkata}
 
 logging:
   level:

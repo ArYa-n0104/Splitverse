@@ -3,11 +3,12 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorText, get, newKey, post, put } from '../lib/api';
 import { useCurrencies } from '../lib/hooks';
 import { formatMoney, parseBasisPoints, parseMinor, parseSignedMinor, splitByWeights, toInput } from '../lib/money';
-import { CATEGORIES, REPEATS, type ExpenseDetail, type GroupDetail, type GroupListItem, type Me, type Person, type ScanResult, type SplitType, type UserSummary } from '../lib/types';
+import { CATEGORIES, REPEATS, type ExpenseDetail, type FxRate, type GroupDetail, type GroupListItem, type Me, type Person, type ScanResult, type SplitType, type UserSummary } from '../lib/types';
 import { itemSplit, ItemSplitError } from '../lib/itemsplit';
 import { parseQuick } from '../lib/quickadd';
 import { isOffline, queue } from '../lib/outbox';
 import { t } from '../lib/i18n';
+import { cleanRate, convertMinor, scaleTo } from '../lib/fx';
 import { ErrorBox, Field, Modal } from './ui';
 
 type Mode = SplitType | 'ITEMS';
@@ -67,6 +68,21 @@ export default function ExpenseForm({ me, existing, groupId: presetGroup, friend
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [scan, setScan] = useState<{ file: File; result: ScanResult; attach: boolean } | null>(null);
+
+  // Trip mode: you type what you really paid (say THB 850); it's saved in the table's currency at that day's rate.
+  const home = groupId && group.data?.group.tripMode ? group.data.group.defaultCurrency : null;
+  const foreign = !!home && currency !== home;
+  const [rate, setRate] = useState('');
+  const [rateTouched, setRateTouched] = useState(false);
+  const fx = useQuery({
+    queryKey: ['fx', currency, home, date],
+    queryFn: () => get<FxRate>(`/api/fx?from=${currency}&to=${home}&date=${date}`),
+    enabled: foreign && /^\d{4}-\d{2}-\d{2}$/.test(date), staleTime: 3_600_000, retry: false,
+  });
+  useEffect(() => {
+    if (fx.data && !rateTouched) setRate(fx.data.rate);
+  }, [fx.data, rateTouched]);
+  useEffect(() => { setRateTouched(false); setRate(''); }, [currency]);
 
   // Who can be part of this expense: the group's members, or you plus the people you picked.
   const people: UserSummary[] = useMemo(() => {
@@ -146,6 +162,11 @@ export default function ExpenseForm({ me, existing, groupId: presetGroup, friend
     if (mode === 'SHARES' && parts.some((p) => !/^\d{1,5}$/.test(values[p.id] || '0'))) return t('Shares must be whole numbers');
     if (mode === 'SHARES' && parts.every((p) => !Number(values[p.id] || '0'))) return t('Give at least one person a share');
     if (mode === 'ADJUSTMENT' && !preview) return t('The extras add up to more than the total');
+    if (foreign) {
+      const r = cleanRate(rate);
+      if (!r) return t('Enter the exchange rate: how many {home} one {cur} cost', { home: home!, cur: currency });
+      if (convertMinor(total, d, digits(home!), r) <= 0) return t('That amount is too small to convert');
+    }
     if (multiPay) {
       const s = people.reduce((a, p) => a + (parseMinor(payAmounts[p.id] || '0', d) ?? NaN), 0);
       if (s !== total) return t('What people paid adds up to {a}, not {b}', { a: Number.isNaN(s) ? '?' : formatMoney(s, currency, d), b: formatMoney(total, currency, d) });
@@ -200,10 +221,30 @@ export default function ExpenseForm({ me, existing, groupId: presetGroup, friend
       ? items.map((i) => `${i.name || t('Item')} ${i.amount}: ${i.people.map(nameOf).join(', ')}`).join('\n')
       : leaveOut.length ? leaveOut.map((i) => t('{item} {amount}, not shared by {who}', { item: i.name || t('Item'), amount: i.amount, who: i.people.map(nameOf).join(', ') })).join('\n') : '';
     const fullNotes = [notes, itemNotes].filter(Boolean).join('\n').slice(0, 1000);
-    const body = {
+    let body: Record<string, unknown> = {
       groupId: groupId || null, description, category, currency, totalMinor: total, date, notes: fullNotes || null,
       splitType, payers, shares, repeat, version: existing?.version,
     };
+    if (foreign) {
+      // Everything typed in the foreign currency is turned into the table's currency the same way the server checks it.
+      const r = cleanRate(rate)!;
+      const dh = digits(home!);
+      const homeTotal = convertMinor(total!, d, dh, r);
+      const scaledPayers = scaleTo(payers.map((p) => p.amountMinor), homeTotal);
+      const homeShares = splitType === 'EXACT'
+        ? (() => { const s = scaleTo(shares.map((x) => x.value as number), homeTotal); return shares.map((x, i) => ({ ...x, value: s[i] })); })()
+        : splitType === 'ADJUSTMENT'
+          ? shares.map((x) => ({ ...x, value: convertMinor((x.value as number) ?? 0, d, dh, r) }))
+          : shares;
+      body = {
+        ...body, currency: home, totalMinor: homeTotal,
+        payers: payers.map((p, i) => ({ ...p, amountMinor: scaledPayers[i] })), shares: homeShares,
+        conversion: { currency, totalMinor: total, rate: r, rateDate: fx.data && fx.data.rate === r ? fx.data.rateDate : date,
+          source: fx.data && fx.data.rate === r ? 'frankfurter' : 'manual' },
+      };
+    } else if (existing?.conversion && home && currency === existing.currency && total === existing.totalMinor) {
+      body.conversion = existing.conversion; // only the description or split changed: keep the original amount
+    }
     if (!existing && !navigator.onLine) return saveForLater(body);
     try {
       const saved = existing
@@ -301,6 +342,20 @@ export default function ExpenseForm({ me, existing, groupId: presetGroup, friend
           <Field label={t('Date')}>
             <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
           </Field>
+        </div>
+        {foreign && total != null && total > 0 && (
+          <FxBox from={currency} to={home!} rate={rate} setRate={(v) => { setRate(v); setRateTouched(true); }}
+            fetched={fx.data ?? null} loading={fx.isFetching} failed={fx.isError}
+            converted={cleanRate(rate) ? convertMinor(total, d, digits(home!), cleanRate(rate)!) : null} toDigits={digits(home!)} />
+        )}
+        {home && !foreign && existing?.conversion && (
+          <p className="small muted">{t('Paid as {amount}. Change the amount here in {home}, or delete and add it again to change the foreign amount.',
+            { amount: formatMoney(existing.conversion.totalMinor, existing.conversion.currency, digits(existing.conversion.currency)), home })}</p>
+        )}
+        {home && !foreign && !existing && (
+          <p className="small muted">{t('Trip mode is on: pick the currency you paid in, and it\'s turned into {home} at that day\'s rate.', { home })}</p>
+        )}
+        <div className="grid2">
           <Field label={t('Category')}>
             <select value={category} onChange={(e) => setCategory(e.target.value)}>
               {CATEGORIES.map((c) => <option key={c} value={c}>{t(c[0].toUpperCase() + c.slice(1))}</option>)}
@@ -580,5 +635,33 @@ function ScanBox({ scan, onScanned, onAttachChange, onSplitByItem }: {
         </div>
       )}
     </>
+  );
+}
+
+/** The exchange-rate box under the amount in trip mode. */
+function FxBox({ from, to, rate, setRate, fetched, loading, failed, converted, toDigits }: {
+  from: string; to: string; rate: string; setRate: (v: string) => void; fetched: FxRate | null; loading: boolean; failed: boolean;
+  converted: number | null; toDigits: number;
+}) {
+  const fromBank = fetched && fetched.rate === rate;
+  return (
+    <div className="fx-box" data-testid="fx-box">
+      <div className="grid3">
+        <Field label={t('1 {from} in {to}', { from, to })}>
+          <input inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} placeholder={loading ? t('Getting the rate…') : '0.00'} />
+        </Field>
+        <div className="field">
+          <span className="small muted">{t('Saved as')}</span>
+          <div className="amount big" aria-live="polite">{converted != null ? formatMoney(converted, to, toDigits) : '–'}</div>
+        </div>
+      </div>
+      <p className="small muted">
+        {fromBank
+          ? t('European Central Bank rate for {date}, via Frankfurter. You can type the rate on your bill or card statement instead.', { date: fetched!.rateDate })
+          : failed
+            ? t('The day\'s rate couldn\'t be fetched just now. Type the rate from your bill or card statement.')
+            : fetched ? t('Using the rate you typed.') : loading ? t('Getting the rate…') : ''}
+      </p>
+    </div>
   );
 }

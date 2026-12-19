@@ -74,6 +74,8 @@ Brevo's free plan sends up to 300 emails a day without a card. With it, sign-up 
 
 5. Choose **Save, rebuild and deploy**. After it restarts, sign up with a second email address to check that the email arrives. If it doesn't, check Brevo's **Transactional > Logs** page and the Render log.
 
+With email on, everyone also gets a **monthly summary** early each month: their share of last month's spending and who owes whom today. People can turn it off in **Settings**. To stay inside Brevo's 300 emails a day, Splitmint sends at most 250 summaries a day (change it with `SUMMARY_DAILY_CAP`) and sends the rest the next day. The free server sleeps when nobody visits, so the summaries go out the first time it's awake during days 1 to 7 of the month. If nobody opens the site in that week, that month's summary is skipped. Demo accounts never get one.
+
 ## Admin pages (optional)
 
 Splitmint has no built-in admin account and no admin password. You make your own account an admin by putting its email on a list on Render.
@@ -90,6 +92,14 @@ On the admin pages you can:
 - read the security log of sign-ins and changes, filtered by event or email
 
 Admins can't see anyone's expenses, amounts, balances, receipts or UPI IDs, and being an admin doesn't open any table. Every look-up and action you take is written to the security log under your email. To remove an admin, take their email off `ADMIN_EMAILS` and save.
+
+## The demo, trip mode and join links
+
+These work without any extra setup, and each has a switch in **Environment** if you want it off.
+
+- **Try it without signing up.** The home page and sign-in page have a button that opens a private demo with made-up people and money. Each visitor gets their own copy, nothing is emailed, and it's deleted within a day. At most 200 demos are made a day (`DEMO_DAILY_LIMIT`). To turn the demo off, set `DEMO_ENABLED` to `false`; the button disappears.
+- **Trip mode.** In a table's **Settings**, trip mode lets people add an expense in another currency. Splitmint fetches that day's European Central Bank rate from Frankfurter (free, no key, no card), turns the amount into the table's currency, and keeps the original amount and rate on the expense. If Frankfurter can't be reached, people type the rate from their bill or card statement. `FX_ENABLED=false` stops the fetching; typing the rate still works.
+- **Join links.** A table's owner can make a link from the **People** tab, with a QR code and a WhatsApp button. Links last 7 days and can be turned off. The link uses `APP_BASE_URL`, so with the Vercel page set `APP_BASE_URL` to the Vercel address (see below), or the link opens the Render address.
 
 ## Faster page with Vercel (optional)
 
@@ -169,6 +179,9 @@ Open each table in Splitmint and use **Export CSV** now and then.
 | The Vercel page shows "Waking up the server…" for more than 2 minutes | Open the Render address directly to see whether the server is up, and check Render's **Logs** tab. |
 | Email links open the Render address instead of the Vercel one | Set `APP_BASE_URL` on Render to the Vercel address. |
 | No **Admin** link | Check that `ADMIN_EMAILS` has exactly the email you sign in with, and that the account's email is confirmed. If you set `ADMIN_REQUIRE_2FA` to `true`, also turn on two-step sign-in in **Settings**, then sign out and in again with your code. |
+| The "Try it without signing up" button is missing | Check that `DEMO_ENABLED` isn't `false`. If the page says too many people tried the demo today, it opens again the next day, or raise `DEMO_DAILY_LIMIT`. |
+| Trip mode always asks for the rate | Frankfurter couldn't be reached, or `FX_ENABLED` is `false`. Weekend and holiday dates use the last working day's rate. Typing the rate works either way. |
+| No monthly summary arrived | It needs email on (Step 4), the person's switch on in **Settings**, the server awake on some day from the 1st to the 7th, and something to report from last month. |
 | Neon says the compute-hour limit was reached | The database pauses until next month. Check that no other app uses the same Neon project, and that nothing else (like a monitor) visits pages other than `/actuator/health/liveness`. |
 
 ## What's switched on in the light setup
@@ -181,5 +194,6 @@ Open each table in Splitmint and use **Export CSV** now and then.
 - The database connection pool keeps no idle connections, and expired sign-ins are cleared once a day, so the database can sleep.
 - Repeating expenses are added once a day (00:05 UTC) and each time the server starts.
 - Receipt scanning stays on, with a longer time limit for the slow free CPU. Set `OCR_ENABLED=false` to switch it off.
+- Old demos are cleared once a day and at start-up, and the monthly summary is tried every 6 hours during the first week of the month, so neither keeps the database awake.
 
 Every setting can be changed in Render's **Environment** tab using the names in the README's configuration table.

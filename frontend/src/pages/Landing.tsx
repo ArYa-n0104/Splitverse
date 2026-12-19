@@ -1,5 +1,6 @@
 import { Link } from 'react-router';
 import { Logo } from '../components/ui';
+import { DemoButton } from '../components/Demo';
 
 export default function Landing() {
   return (
@@ -34,9 +35,10 @@ export default function Landing() {
             </p>
             <div className="lp-actions">
               <Link to="/register" className="btn accent lg">Create a free account</Link>
-              <Link to="/login" className="lp-textlink">I already have one</Link>
+              <DemoButton />
             </div>
-            <p className="lp-small">Free, no ads. Works on your phone, and in Hindi too.</p>
+            <p className="lp-small"><Link to="/login" className="lp-textlink">I already have an account</Link></p>
+            <p className="lp-small">Free, no ads. Works on your phone, and in Hindi too. The demo needs no email and clears itself within a day.</p>
           </div>
           <figure className="lp-shot">
             <img src="/img/overview.jpg" width="1200" height="760"
@@ -79,7 +81,10 @@ export default function Landing() {
 
         <section className="lp-end">
           <p>Next bill's on someone. Make sure it's written down.</p>
-          <Link to="/register" className="btn accent lg">Create a free account</Link>
+          <div className="lp-actions">
+            <Link to="/register" className="btn accent lg">Create a free account</Link>
+            <DemoButton className="btn ghost lg" label="Look around the demo first" />
+          </div>
         </section>
       </main>
 

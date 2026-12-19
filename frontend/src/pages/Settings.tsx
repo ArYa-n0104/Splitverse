@@ -134,7 +134,7 @@ function ReminderCard({ me }: { me: Me }) {
   const f = useForm();
   return (
     <div className="card">
-      <h2>{t('Reminders')}</h2>
+      <h2>{t('Emails')}</h2>
       {f.banner}
       <p className="muted small">
         People you owe can send you a reminder, at most once a day each. It always shows in your Activity.
@@ -144,6 +144,14 @@ function ReminderCard({ me }: { me: Me }) {
         <input type="checkbox" checked={me.reminderEmails}
           onChange={(e) => f.run(async () => qc.setQueryData(['me'], await patch<Me>('/api/me', { reminderEmails: e.target.checked })), 'Saved')} />
         Email me when someone sends a reminder
+      </label>
+      <p className="muted small gap-top">
+        Early each month you get a short email with what you spent last month and who still owes whom.
+      </p>
+      <label className="inline-check">
+        <input type="checkbox" checked={me.monthlySummary ?? true}
+          onChange={(e) => f.run(async () => qc.setQueryData(['me'], await patch<Me>('/api/me', { monthlySummary: e.target.checked })), 'Saved')} />
+        Send me the monthly summary
       </label>
     </div>
   );

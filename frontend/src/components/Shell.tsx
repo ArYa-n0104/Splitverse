@@ -5,6 +5,7 @@ import { get, post } from '../lib/api';
 import type { GroupListItem, Me } from '../lib/types';
 import { Logo } from './ui';
 import AddExpenseButton from './AddExpenseButton';
+import { DemoBanner } from './Demo';
 import { useLiveUpdates } from '../lib/live';
 import { clearOutbox, discard, flush, useOutbox } from '../lib/outbox';
 import { dropSnapshot } from '../lib/snapshot';
@@ -79,6 +80,7 @@ export default function Shell({ me }: { me: Me }) {
           <div className="grow" />
           <AddExpenseButton key={groupMatch?.params.id ?? friendMatch?.params.id ?? 'none'} me={me} groupId={groupMatch?.params.id} friendId={friendMatch?.params.id} />
         </div>
+        <DemoBanner me={me} />
         {!!outbox.length && (
           <div className="notice outbox" role="status">
             <p className="small">
