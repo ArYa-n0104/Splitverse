@@ -32,8 +32,9 @@ x-app: &app
     # Behind HTTPS (a real deployment) set these to true and FORWARD_HEADERS to native.
     SECURE_COOKIES: ${SECURE_COOKIES:-false}
     FORWARD_HEADERS: ${FORWARD_HEADERS:-none}
-    # Emails of confirmed accounts that may open /admin (two-step sign-in required). Empty = no admins.
+    # Emails of confirmed accounts that may open /admin. Empty = no admins.
     ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+    ADMIN_REQUIRE_2FA: ${ADMIN_REQUIRE_2FA:-false}
 
 services:
   db:

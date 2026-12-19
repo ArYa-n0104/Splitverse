@@ -79,9 +79,10 @@ Brevo's free plan sends up to 300 emails a day without a card. With it, sign-up 
 Splitmint has no built-in admin account and no admin password. You make your own account an admin by putting its email on a list on Render.
 
 1. Make your account as in Step 3, and confirm its email.
-2. Sign in, open **Settings** and turn on **two-step sign-in** with an authenticator app. Keep the recovery codes somewhere safe. The admin pages don't open without it.
-3. In Render, open your service, then **Environment**. Set `ADMIN_EMAILS` to your email, for example `you@example.com`, and choose **Save Changes**. Render restarts the site. For more than one admin, separate the emails with commas.
-4. On Splitmint, sign out and sign in again with your two-step code. An **Admin** link appears next to Settings.
+2. In Render, open your service, then **Environment**. Set `ADMIN_EMAILS` to your email, for example `you@example.com`, and choose **Save Changes**. Render restarts the site. For more than one admin, separate the emails with commas.
+3. On Splitmint, reload the page. An **Admin** link appears next to Settings.
+
+Two-step sign-in is optional for admins. It's still a good idea, because an admin can lock accounts and read the security log, and the admin page shows a small note suggesting it until you hide the note. To make it compulsory for every admin, also set `ADMIN_REQUIRE_2FA` to `true`. Admins then need two-step sign-in on, and need to have signed in with their code.
 
 On the admin pages you can:
 - see how many accounts, sign-ups, active people, tables and expenses there are, with no amounts
@@ -167,7 +168,7 @@ Open each table in Splitmint and use **Export CSV** now and then.
 | The Vercel page opens, but every action says it could not reach Splitmint | Check `SPLITMINT_API_URL` in Vercel: it must start with `https://` and have no `/` at the end. Then choose **Redeploy**. |
 | The Vercel page shows "Waking up the server…" for more than 2 minutes | Open the Render address directly to see whether the server is up, and check Render's **Logs** tab. |
 | Email links open the Render address instead of the Vercel one | Set `APP_BASE_URL` on Render to the Vercel address. |
-| No **Admin** link, or the admin page asks for another step | Check that `ADMIN_EMAILS` has exactly the email you sign in with, that two-step sign-in is on in **Settings**, and that you signed out and in again with your code after turning it on. |
+| No **Admin** link | Check that `ADMIN_EMAILS` has exactly the email you sign in with, and that the account's email is confirmed. If you set `ADMIN_REQUIRE_2FA` to `true`, also turn on two-step sign-in in **Settings**, then sign out and in again with your code. |
 | Neon says the compute-hour limit was reached | The database pauses until next month. Check that no other app uses the same Neon project, and that nothing else (like a monitor) visits pages other than `/actuator/health/liveness`. |
 
 ## What's switched on in the light setup

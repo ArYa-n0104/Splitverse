@@ -74,9 +74,11 @@ splitmint:
   # Set to share rate limits and live updates between several app servers, e.g. redis://cache:6379
   redis-url: ${REDIS_URL:}
   # Only when the page is on Vercel: the same long random value as SPLITMINT_PROXY_SECRET there.
-  # Comma-separated emails of confirmed accounts that may open the admin pages (two-step sign-in required).
+  # Comma-separated emails of confirmed accounts that may open the admin pages.
   # There are no built-in admin accounts or passwords.
   admin-emails: ${ADMIN_EMAILS:}
+  # true = admins must have two-step sign-in on and have used it for this sign-in. Off by default.
+  admin-require-2fa: ${ADMIN_REQUIRE_2FA:false}
   # Lets the rate limits see each visitor's own address instead of Vercel's. Empty = off.
   proxy:
     secret: ${PROXY_SECRET:}

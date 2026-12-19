@@ -17,15 +17,18 @@ import org.springframework.stereotype.Component;
 /**
  * Who may use the admin pages. There are no built-in admin accounts or passwords: an admin is an ordinary,
  * confirmed account whose email is listed in ADMIN_EMAILS on the server. Taking the email off the list
- * takes the role away at once. Every admin request also needs two-step sign-in to be on for the account,
- * and the current session must have been signed in with a two-step code.
+ * takes the role away at once. Two-step sign-in is recommended but optional; with ADMIN_REQUIRE_2FA=true,
+ * every admin request also needs it to be on and the current session to have been signed in with a code.
  */
 @Component
 public class AdminGuard {
     private final Set<String> emails;
     private final UserRepository users;
+    private final boolean requireTwoStep;
 
-    public AdminGuard(@Value("${splitmint.admin-emails:}") String adminEmails, UserRepository users) {
+    public AdminGuard(@Value("${splitmint.admin-emails:}") String adminEmails,
+                      @Value("${splitmint.admin-require-2fa:false}") boolean requireTwoStep, UserRepository users) {
+        this.requireTwoStep = requireTwoStep;
         this.emails = Arrays.stream(adminEmails.split(","))
                 .map(e -> e.trim().toLowerCase(Locale.ROOT))
                 .filter(e -> !e.isEmpty())
@@ -43,9 +46,15 @@ public class AdminGuard {
     public Readiness readiness(HttpServletRequest req) {
         User u = users.findById(CurrentUser.id()).orElse(null);
         if (!isAdmin(u)) return Readiness.NOT_ADMIN;
+        if (!requireTwoStep) return Readiness.READY;
         if (!u.totpEnabled()) return Readiness.NEEDS_TWO_STEP;
         if (!SessionService.passedSecondFactor(req)) return Readiness.NEEDS_TWO_STEP_SIGN_IN;
         return Readiness.READY;
+    }
+
+    /** Whether the signed-in person has two-step sign-in on, for the page's reminder. */
+    public boolean twoStepOn() {
+        return users.findById(CurrentUser.id()).map(User::totpEnabled).orElse(false);
     }
 
     /** The signed-in admin, or an error that says what's missing. Non-admins get a plain 404. */

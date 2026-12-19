@@ -41,3 +41,6 @@ services:
       # "Admin pages"). Several emails can be separated by commas. Left empty, nobody is an admin.
       - key: ADMIN_EMAILS
         sync: false
+      # "true" makes admins use two-step sign-in. Off by default.
+      - key: ADMIN_REQUIRE_2FA
+        value: "false"

@@ -32,8 +32,8 @@ public class AdminController {
 
     /** Tells the page whether to show the admin screens or what's missing. Safe for anyone signed in. */
     @GetMapping("/status")
-    public Map<String, String> status(HttpServletRequest req) {
-        return Map.of("status", guard.readiness(req).name());
+    public Map<String, Object> status(HttpServletRequest req) {
+        return Map.of("status", guard.readiness(req).name(), "twoStepOn", guard.twoStepOn());
     }
 
     @GetMapping("/stats")

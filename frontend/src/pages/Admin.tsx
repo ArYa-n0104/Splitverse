@@ -6,8 +6,8 @@ import { t } from '../lib/i18n';
 import { ErrorBox, Field, when } from '../components/ui';
 
 // The admin pages. They show counts and account status only: never expenses, amounts, balances,
-// receipts or UPI IDs. The server enforces the same, and checks every call for the admin role and a
-// sign-in that used a two-step code.
+// receipts or UPI IDs. The server enforces the same and checks every call for the admin role, and for
+// two-step sign-in too when the server has ADMIN_REQUIRE_2FA switched on.
 
 type Status = 'READY' | 'NOT_ADMIN' | 'NEEDS_TWO_STEP' | 'NEEDS_TWO_STEP_SIGN_IN';
 interface Stats {
@@ -27,7 +27,7 @@ const STATUS_WORDS: Record<string, string> = {
 };
 
 export default function AdminPage() {
-  const status = useQuery({ queryKey: ['admin', 'status'], queryFn: () => get<{ status: Status }>('/api/admin/status') });
+  const status = useQuery({ queryKey: ['admin', 'status'], queryFn: () => get<{ status: Status; twoStepOn: boolean }>('/api/admin/status') });
   if (!status.data) return null;
   const s = status.data.status;
   if (s === 'NOT_ADMIN')
@@ -51,9 +51,25 @@ export default function AdminPage() {
         <h1>{t('Admin')}</h1>
         <p className="muted">{t("Counts and account status only. People's expenses, balances and UPI IDs stay private, even from admins.")}</p>
       </div>
+      {!status.data.twoStepOn && <TwoStepNote />}
       <Numbers />
       <FindAccount />
       <SecurityLog />
+    </div>
+  );
+}
+
+const NOTE_KEY = 'splitmint.admin.twoStepNoteHidden';
+
+// Two-step sign-in is optional for admins, so this only suggests it, and can be put away.
+function TwoStepNote() {
+  const [hidden, setHidden] = useState(() => localStorage.getItem(NOTE_KEY) === '1');
+  if (hidden) return null;
+  return (
+    <div className="notice row wrap" role="note">
+      <span className="grow">{t('Admins can lock accounts and read the security log. Turning on two-step sign-in in Settings keeps that safe even if your password leaks.')}</span>
+      <Link to="/settings" className="btn sm ghost">{t('Open Settings')}</Link>
+      <button className="btn sm ghost" onClick={() => { localStorage.setItem(NOTE_KEY, '1'); setHidden(true); }}>{t('Hide this')}</button>
     </div>
   );
 }

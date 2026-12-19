@@ -50,7 +50,7 @@ class AdminApiTest extends ItBase {
     String status(User u) { return u.c().get("/api/admin/status").body().get("status").asString(); }
 
     @Test
-    void onlyListedAccountsWithTwoStepSignInGetIn() {
+    void onlyListedAccountsGetInAndTwoStepSignInIsOptional() {
         User b = signUp("Bilal");
         assertThat(status(b)).isEqualTo("NOT_ADMIN");
         assertThat(b.c().get("/api/me").body().get("admin").asBoolean()).isFalse();
@@ -58,30 +58,20 @@ class AdminApiTest extends ItBase {
         assertThat(b.c().get("/api/admin/security-log").status()).isEqualTo(404);
         assertThat(b.c().post("/api/admin/accounts/lookup", Map.of("email", b.email())).status()).isEqualTo(404);
 
-        // Listed in ADMIN_EMAILS (case and spaces don't matter), but two-step sign-in is still off.
+        // Listed in ADMIN_EMAILS (case and spaces don't matter): a password sign-in is enough by default.
         User a = signUpAs("admin1." + RUN + "@example.com", "Admin One");
         assertThat(a.c().get("/api/me").body().get("admin").asBoolean()).isTrue();
-        assertThat(status(a)).isEqualTo("NEEDS_TWO_STEP");
-        ApiClient.Res r = a.c().get("/api/admin/stats");
-        assertThat(r.status()).isEqualTo(403);
-        assertThat(r.body().get("code").asString()).isEqualTo("admin_needs_two_step");
-
-        // Turning it on isn't enough for this session: it was signed in with a password alone.
-        String secret = a.c().post("/api/me/2fa/setup", Map.of()).body().get("secret").asString();
-        String code = Totp.code(Totp.fromBase32(secret), Totp.stepAt(System.currentTimeMillis() / 1000), 6);
-        JsonNode codes = a.c().post("/api/me/2fa/enable", Map.of("code", code)).body().get("recoveryCodes");
-        assertThat(status(a)).isEqualTo("NEEDS_TWO_STEP_SIGN_IN");
-        assertThat(a.c().get("/api/admin/stats").body().get("code").asString()).isEqualTo("admin_needs_two_step_sign_in");
-
-        ApiClient c = client();
-        c.post("/api/auth/login", Map.of("email", a.email(), "password", PW));
-        c.post("/api/auth/login/2fa", Map.of("code", codes.get(0).asString()));
-        User admin = new User(c, a.id(), a.email());
-        assertThat(status(admin)).isEqualTo("READY");
-        JsonNode stats = c.get("/api/admin/stats").body();
+        JsonNode st = a.c().get("/api/admin/status").body();
+        assertThat(st.get("status").asString()).isEqualTo("READY");
+        assertThat(st.get("twoStepOn").asBoolean()).isFalse();
+        JsonNode stats = a.c().get("/api/admin/stats").body();
         assertThat(stats.get("accounts").asLong()).isGreaterThanOrEqualTo(2);
-        assertThat(stats.get("withTwoStep").asLong()).isGreaterThanOrEqualTo(1);
         assertThat(stats.get("signUpsByDay").size()).isEqualTo(14);
+
+        // A confirmed account that isn't listed, or a listed address that was never confirmed, gets nothing.
+        String pending = "admin1x." + RUN + "@example.com";
+        assertThat(client().post("/api/auth/register", Map.of("email", pending, "displayName", "P", "password", PW)).status()).isEqualTo(202);
+        assertThat(client().post("/api/auth/login", Map.of("email", pending, "password", PW)).status()).isEqualTo(401);
     }
 
     @Test
