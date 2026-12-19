@@ -180,7 +180,7 @@ function TwoFactor({ me }: { me: Me }) {
   const [codes, setCodes] = useState<string[] | null>(null);
 
   useEffect(() => {
-    if (setup) QRCode.toDataURL(setup.otpauthUri, { margin: 1, width: 200, color: { dark: '#3f1d38', light: '#fffdf9' } }).then(setQr);
+    if (setup) QRCode.toDataURL(setup.otpauthUri, { margin: 1, width: 200, color: { dark: '#121110', light: '#ffffff' } }).then(setQr);
   }, [setup]);
   const refresh = () => qc.invalidateQueries({ queryKey: ['me'] });
 

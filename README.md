@@ -8,6 +8,8 @@ Splitmint is a web app for shared expenses: flatmates, trips, couples and friend
 
 The name joins *split* with *mint* (fresh, and a nod to money being minted): a word that says "splitting costs" without borrowing anyone's name. It is a portfolio project built from scratch. The name, logo, colours, layout, wording and illustrations are original to this project. It is **not affiliated with, endorsed by or based on the assets of Splitwise** or any other expense-sharing product, and it uses none of their code, design, screenshots or text. The feature set (splitting expenses among a group) is a common idea shared by many apps. The name Splitwise appears in this project only to say which export file the import feature reads.
 
+![Home page](docs/screenshots/00-home.png)
+
 ![Overview](docs/screenshots/03-overview.png)
 
 | | |
@@ -22,9 +24,9 @@ The name joins *split* with *mint* (fresh, and a nod to money being minted): a w
 |---|---|
 | ![Split by item, tax shared fairly](docs/screenshots/15-split-by-item.png) | ![Why do I owe this?](docs/screenshots/17-why-do-i-owe-this.png) |
 | ![Edit waiting for approval, with history](docs/screenshots/19-edit-waiting-for-approval.png) | ![Import from Splitwise](docs/screenshots/18-import-from-splitwise.png) |
-| ![Dark mode](docs/screenshots/20-dark-mode.png) | ![Hindi](docs/screenshots/21-hindi.png) |
+| ![Dark mode, the default](docs/screenshots/20-dark-mode.png) | ![Light mode, in Hindi](docs/screenshots/21-hindi.png) |
 
-More in [`docs/screenshots`](docs/screenshots) (landing page, sign-up, expense detail with comments, settle up, activity, table budget, mobile).
+More in [`docs/screenshots`](docs/screenshots) (full home page, home page on a phone, sign-up, expense detail with comments, settle up, activity, table budget, mobile).
 
 ---
 
@@ -58,7 +60,7 @@ Added in round four:
 - **Table budgets.** Set a spending limit for a table, say ₹40,000 for a trip. Everyone sees a bar, a warning at 80% and another if spending goes over. Settle-up payments don't count as spending.
 - **Import from Splitwise.** Upload the CSV that Splitwise's "Export as spreadsheet" gives you. Splitmint shows a preview, checks the file's totals line against the rows, asks you to match each name to a person at the table, and only then imports. The same file can't be imported twice.
 - **Install it like an app, and add expenses offline.** It's a Progressive Web App. Without a connection you can still open it, see your last balances and add expenses; they wait on the device and are sent when you're back online, each with its own idempotency key so a retry can never create a duplicate.
-- **Dark mode and Hindi.** Choose light, dark or follow the device, and English or हिन्दी, in Settings. Messages from the server stay in English for now.
+- **Dark by default, light too, and Hindi.** The app opens dark; choose light or follow the device, and English or हिन्दी, in Settings. Messages from the server stay in English for now.
 - **Accessible.** Keyboard-only use (skip link, focus kept inside dialogs and returned after), screen reader labels, at least 4.5:1 contrast in both themes, reduced motion respected, and automated axe-core checks in the browser tests.
 
 ## Security
@@ -142,6 +144,7 @@ The schema is in `backend/src/main/resources/db/migration/`.
 8. **Live updates carry no data.** An event says only which table changed; the browser refetches through the normal API. That keeps one permission check in one place, and a dropped event costs nothing because the next fetch is complete anyway.
 9. **Scanning only suggests.** OCR is never trusted to save anything. It fills the form, highlights that it did, and the person saves. The parser prefers "Grand total" over "Sub total", reads both 12/11/2026 and 12-Nov-26, and ignores tax, change and savings lines.
 10. **Recurring expenses** are created by an hourly job that claims due rows with `FOR UPDATE SKIP LOCKED`, so running several app instances won't create duplicates.
+11. **A look with a point of view.** Ink black and warm paper, one lavender for actions, mint for money coming back and coral for money owed, a bookish serif for headings beside the system sans, one 12px corner everywhere, and flat colours with no gradients or glass. The home page shows a real screenshot of the app, a hand-drawn underline and one small icon set drawn for it, and the copy talks about rent, Goa trips and the chai fund. Fonts are system fonts, because the CSP allows no font hosts.
 
 ## Interview talking points
 
@@ -276,11 +279,11 @@ The Redis and S3 tests run when those are available: `REDIS_TEST_URL` (default `
 | `wake.test.ts` (Vitest) | 5 | The "Waking up the server…" note shows only for a slow first request or after a quiet spell, never for a slow scan on an awake server; the wake-up ping never throws |
 | `i18n.test.ts` (Vitest) | 2 | Every Hindi sentence keeps the English sentence's {placeholders}; language switching and fallback |
 | `scripts/smoke.py` | 19 checks | End-to-end run against a live server: sign-up through settle-up and export |
-| `e2e/` (Playwright, Chromium) | 16 | Sign-up from the email link and a percent split, UPI QR and link then "I've paid" and the receiver confirming, scanning a bill, live updates, reminders, insights, phone layout, plain-words entry and a budget warning, "Why?", edit approval with history, Splitwise import (and a second import refused), adding an expense offline and it arriving once, keyboard-only use, and axe-core accessibility checks of five screens in light, dark and Hindi |
+| `e2e/` (Playwright, Chromium) | 17 | Sign-up from the email link and a percent split, UPI QR and link then "I've paid" and the receiver confirming, scanning a bill, live updates, reminders, insights, phone layout, plain-words entry and a budget warning, "Why?", edit approval with history, Splitwise import (and a second import refused), adding an expense offline and it arriving once, keyboard-only use, axe-core accessibility checks of five screens in light, dark and Hindi, and of the home page, sign-in and sign-up |
 | `scripts/check-prod.sh` | 10 checks | The production stack: HTTPS, http→https redirect, security headers, only Caddy reachable from outside, the database unreachable even from Caddy, sign-up confirmed through the mail log, live updates through Caddy, Secure cookies, a backup that `pg_restore` can read |
 | `scripts/check-lite.sh` | 7 checks | The Render setup under 512 MB, no swap and a tenth of a CPU: start-up time, keep-alive address, sign-up through the log, a receipt stored in Postgres and shrunk, a bill scanned, peak memory, no idle database connections, and keep-alive visits that never touch the database |
 
-Totals: 76 server tests, 20 web unit tests, 16 browser tests, 10 production checks, 7 lite checks.
+Totals: 76 server tests, 20 web unit tests, 17 browser tests, 10 production checks, 7 lite checks.
 
 CI is described in `.github/workflows/ci.yml` (tests with Postgres, Redis and Tesseract, build, `npm audit`, Docker build). A second job builds the image on a native arm64 runner, the same kind of processor as Oracle's free server, starts the production stack and runs `scripts/check-prod.sh` against it. A third runs `scripts/check-lite.sh` with Render's free-plan limits. All three run on every push to GitHub.
 

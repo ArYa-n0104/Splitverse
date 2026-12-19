@@ -4,12 +4,12 @@ import { useCurrencies } from '../lib/hooks';
 import { t } from '../lib/i18n';
 
 export function Logo({ size = 34 }: { size?: number }) {
-  // A coin cut into two halves that sit slightly apart: drawn for Splitmint, not borrowed from anyone.
+  // A coin cut into two halves that sit slightly apart, on a lavender tile: drawn for Splitmint.
   return (
     <svg viewBox="0 0 64 64" width={size} height={size} aria-hidden="true">
-      <rect width="64" height="64" rx="16" fill="#f2a93b" />
-      <path d="M29 13a19 19 0 0 0 0 38z" fill="#3f1d38" transform="translate(-1 1)" />
-      <path d="M35 13a19 19 0 0 1 0 38z" fill="#fbf6ee" transform="translate(1 -1)" />
+      <rect width="64" height="64" rx="12" fill="#b9a8ff" />
+      <path d="M29 13a19 19 0 0 0 0 38z" fill="#121110" transform="translate(-1 1)" />
+      <path d="M35 13a19 19 0 0 1 0 38z" fill="#f7f5f0" transform="translate(1 -1)" />
     </svg>
   );
 }
@@ -137,9 +137,9 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
   return (
     <div className="empty">
       <svg viewBox="0 0 64 64" aria-hidden="true">
-        <ellipse cx="32" cy="40" rx="26" ry="10" fill="#eadfd3" />
-        <ellipse cx="32" cy="37" rx="18" ry="6" fill="#fffdf9" stroke="#eadfd3" strokeWidth="2" />
-        <path d="M26 24c0-4 4-4 4-8M34 24c0-4 4-4 4-8" stroke="#f2a93b" strokeWidth="3" fill="none" strokeLinecap="round" />
+        <ellipse className="empty-shadow" cx="32" cy="40" rx="26" ry="10" />
+        <ellipse className="empty-plate" cx="32" cy="37" rx="18" ry="6" strokeWidth="2" />
+        <path d="M26 24c0-4 4-4 4-8M34 24c0-4 4-4 4-8" stroke="#8a74e8" strokeWidth="3" fill="none" strokeLinecap="round" />
       </svg>
       <h3>{title}</h3>
       {children}

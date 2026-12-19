@@ -190,6 +190,20 @@ for (const look of [
   });
 }
 
+test('no serious accessibility problems on the home page, sign-in and sign-up', async ({ page }) => {
+  const found: Record<string, string[]> = {};
+  for (const path of ['/', '/login', '/register']) {
+    await page.goto(path);
+    await expect(page.locator('h1').first()).toBeVisible();
+    found[path] = await a11y(page);
+  }
+  await page.goto('/');
+  await page.getByText('Is it really free?').click();
+  await expect(page.getByText('There are no paid plans and no ads.', { exact: false })).toBeVisible();
+  found['questions open'] = await a11y(page);
+  expect(found).toEqual({ '/': [], '/login': [], '/register': [], 'questions open': [] });
+});
+
 test('the keyboard alone can reach the main content and add an expense', async ({ browser }) => {
   const asha = await newUser(browser, 'Asha');
   const p = asha.page;

@@ -6,8 +6,8 @@
   "start_url": "/dashboard",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#fbf6ee",
-  "theme_color": "#3f1d38",
+  "background_color": "#0c0c0b",
+  "theme_color": "#0c0c0b",
   "lang": "en",
   "categories": ["finance", "productivity"],
   "icons": [

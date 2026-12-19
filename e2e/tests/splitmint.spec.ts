@@ -138,7 +138,7 @@ test('a reminder reaches the other person by email and in the app, once a day', 
   await p.goto(`/groups/${g}`);
   await p.getByRole('tab', { name: 'Balances' }).click();
   await p.getByRole('button', { name: 'Remind' }).click();
-  await expect(p.getByRole('status')).toContainText('Reminder sent to Bilal for INR 1250.00');
+  await expect(p.getByRole('status').filter({ hasText: 'Reminder sent' })).toContainText('Reminder sent to Bilal for INR 1250.00');
   await expect(p.getByRole('button', { name: 'Reminded' })).toBeDisabled();
 
   const mail = await mailTo(bilal.email, 'A friendly reminder from Asha');
