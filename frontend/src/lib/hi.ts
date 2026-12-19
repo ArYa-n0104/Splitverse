@@ -338,5 +338,9 @@ export const HI: Record<string, string> = {
   "Paid as": "चुकाया गया",
   "Saved as": "ऐसे सेव होगा",
   "Getting the rate…": "रेट लाया जा रहा है…",
-  "1 {from} in {to}": "1 {from} = कितने {to}"
+  "1 {from} in {to}": "1 {from} = कितने {to}",
+  "Watch the 90-second tour": "90 सेकंड का टूर देखें",
+  "How Splitmint works, in 90 seconds": "Splitmint कैसे काम करता है, 90 सेकंड में",
+  "What the video shows": "वीडियो में क्या दिखाया गया है",
+  "No sound. Each step has a caption on screen, recorded from the app with made-up people and money.": "आवाज़ नहीं है। हर कदम पर स्क्रीन पर लिखा हुआ है। इसे ऐप से नकली लोगों और पैसों के साथ रिकॉर्ड किया गया है।"
 };

@@ -87,3 +87,31 @@ test('trip mode turns a baht expense into rupees and keeps what was really paid'
   await asha.page.getByRole('tab', { name: 'Balances' }).click();
   await expect(asha.page.locator('.list').first()).toContainText('1,062.50');
 });
+
+test('the 90-second tour opens from the home page and the demo, with controls and captions, and never plays by itself', async ({ page }) => {
+  const errors = watchConsole(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Watch how it works (90 sec)' }).click();
+  const dialog = page.getByRole('dialog', { name: 'How Splitmint works, in 90 seconds' });
+  const video = dialog.locator('video');
+  await expect(video).toHaveAttribute('controls', '');
+  await expect(video).not.toHaveAttribute('autoplay');
+  await expect(video.locator('track[kind="captions"]')).toHaveAttribute('src', '/tour/splitmint-tour.vtt');
+  expect(await video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
+  await axe(page);
+  for (const [path, type] of [['/tour/splitmint-tour.mp4', 'video/mp4'], ['/tour/splitmint-tour.webm', 'video/webm'], ['/tour/splitmint-tour.vtt', 'text/vtt'], ['/tour/poster.jpg', 'image/jpeg']]) {
+    const r = await page.request.get(path);
+    expect(r.status(), path).toBe(200);
+    expect(r.headers()['content-type'], path).toContain(type);
+  }
+  // The video plays in the page (the CSP allows it) once someone presses play.
+  await video.evaluate(async (v: HTMLVideoElement) => { v.muted = true; await v.play(); });
+  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(0.5);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+
+  await page.getByRole('button', { name: 'Try it without signing up' }).first().click();
+  await page.getByRole('note', { name: 'Demo' }).getByRole('button', { name: 'Watch the 90-second tour' }).click();
+  await expect(page.getByRole('dialog', { name: 'How Splitmint works, in 90 seconds' }).locator('video')).toBeVisible();
+  expect(errors.filter((e) => !e.includes('401'))).toEqual([]);
+});

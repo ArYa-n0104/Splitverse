@@ -1,6 +1,7 @@
 import { Link } from 'react-router';
 import { Logo } from '../components/ui';
 import { DemoButton } from '../components/Demo';
+import { TourButton } from '../components/Tour';
 
 export default function Landing() {
   return (
@@ -37,7 +38,10 @@ export default function Landing() {
               <Link to="/register" className="btn accent lg">Create a free account</Link>
               <DemoButton />
             </div>
-            <p className="lp-small"><Link to="/login" className="lp-textlink">I already have an account</Link></p>
+            <div className="lp-actions lp-actions-2">
+              <TourButton label="Watch how it works (90 sec)" className="lp-textlink lp-watch" />
+              <Link to="/login" className="lp-textlink">I already have an account</Link>
+            </div>
             <p className="lp-small">Free, no ads. Works on your phone, and in Hindi too. The demo needs no email and clears itself within a day.</p>
           </div>
           <figure className="lp-shot">
@@ -64,6 +68,7 @@ export default function Landing() {
 
         <section id="how" className="lp-how" aria-labelledby="how-h">
           <h2 id="how-h">How it works</h2>
+          <p className="lp-how-video"><TourButton label="Watch the 90-second tour" /></p>
           <ol>
             <li><b>Make a table.</b> Call it "Flat 4B" or "Goa, Dec" and invite people by email.</li>
             <li><b>Add expenses as they happen.</b> Type "chai 120 with Kabir", or scan the bill.</li>

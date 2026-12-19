@@ -492,3 +492,15 @@ h1, h2, h3 { font-weight: 600; letter-spacing: -0.01em; }
 .join-card h1 { margin: 4px 0 6px; }
 .fx-box { border: 1px dashed var(--line); border-radius: var(--radius); padding: 12px 14px; margin: 4px 0 14px; background: var(--paper); }
 .fx-box .grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+
+/* The tour video */
+.tour video { display: block; width: 100%; height: auto; border-radius: 10px; background: #1c1a16; }
+.tour details { margin-top: 8px; }
+.tour ol { margin: 8px 0 0; padding-left: 20px; }
+.tour-play { margin-right: 6px; vertical-align: -1px; }
+button.lp-watch { background-color: transparent; border: 0; padding: 0 0 2px; cursor: pointer; font-family: inherit; }
+.lp-actions-2 { margin-top: 14px; }
+.lp-how-video { margin: 0 auto 18px; }
+.lp-how-video .btn { background: transparent; color: #f4ede1; border-color: #8f8572; }
+.lp-how-video .btn:hover { background: #2b2824; }
+.modal:has(.tour) { max-width: 920px; }

@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { errorText, get, post } from '../lib/api';
 import type { Me } from '../lib/types';
 import { t } from '../lib/i18n';
+import { TourButton } from './Tour';
 
 /** "Try it without signing up": makes a private set of demo tables for this visitor and signs them in to it. */
 export function DemoButton({ className = 'btn ghost lg', label }: { className?: string; label?: string }) {
@@ -56,7 +57,10 @@ export function DemoBanner({ me }: { me: Me }) {
       <p>
         {t('You\'re looking around with made-up people and money. Nothing here is real, nothing is emailed, and it all disappears within a day.')}
       </p>
-      <button type="button" className="btn sm" onClick={leave}>{t('Make a free account')}</button>
+      <div className="row wrap">
+        <TourButton label={t('Watch the 90-second tour')} className="btn sm ghost" />
+        <button type="button" className="btn sm" onClick={leave}>{t('Make a free account')}</button>
+      </div>
     </div>
   );
 }

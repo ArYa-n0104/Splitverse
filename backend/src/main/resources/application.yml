@@ -40,6 +40,9 @@ server:
     include-stacktrace: never
     include-binding-errors: never
   forward-headers-strategy: ${FORWARD_HEADERS:none}
+  # The tour video's captions; browsers only read a captions file sent as text/vtt.
+  mime-mappings:
+    vtt: text/vtt
   servlet:
     session:
       cookie:
