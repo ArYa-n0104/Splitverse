@@ -111,7 +111,7 @@ function UpiPay({ to, amountMinor, groupId, name, busy, onPaid }: { to: string; 
   const [qr, setQr] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    if (link) QRCode.toDataURL(link.uri, { margin: 1, width: 220, color: { dark: '#121110', light: '#ffffff' } }).then(setQr);
+    if (link) QRCode.toDataURL(link.uri, { margin: 1, width: 220, color: { dark: '#1c1a16', light: '#ffffff' } }).then(setQr);
   }, [link]);
 
   async function load() {

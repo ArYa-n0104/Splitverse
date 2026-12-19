@@ -24,7 +24,7 @@ The name joins *split* with *mint* (fresh, and a nod to money being minted): a w
 |---|---|
 | ![Split by item, tax shared fairly](docs/screenshots/15-split-by-item.png) | ![Why do I owe this?](docs/screenshots/17-why-do-i-owe-this.png) |
 | ![Edit waiting for approval, with history](docs/screenshots/19-edit-waiting-for-approval.png) | ![Import from Splitwise](docs/screenshots/18-import-from-splitwise.png) |
-| ![Dark mode, the default](docs/screenshots/20-dark-mode.png) | ![Light mode, in Hindi](docs/screenshots/21-hindi.png) |
+| ![Dark mode](docs/screenshots/20-dark-mode.png) | ![Hindi](docs/screenshots/21-hindi.png) |
 
 More in [`docs/screenshots`](docs/screenshots) (full home page, home page on a phone, sign-up, expense detail with comments, settle up, activity, table budget, mobile).
 
@@ -60,7 +60,7 @@ Added in round four:
 - **Table budgets.** Set a spending limit for a table, say ₹40,000 for a trip. Everyone sees a bar, a warning at 80% and another if spending goes over. Settle-up payments don't count as spending.
 - **Import from Splitwise.** Upload the CSV that Splitwise's "Export as spreadsheet" gives you. Splitmint shows a preview, checks the file's totals line against the rows, asks you to match each name to a person at the table, and only then imports. The same file can't be imported twice.
 - **Install it like an app, and add expenses offline.** It's a Progressive Web App. Without a connection you can still open it, see your last balances and add expenses; they wait on the device and are sent when you're back online, each with its own idempotency key so a retry can never create a duplicate.
-- **Dark by default, light too, and Hindi.** The app opens dark; choose light or follow the device, and English or हिन्दी, in Settings. Messages from the server stay in English for now.
+- **Beige by default, a charcoal dark mode, and Hindi.** The app opens in beige; choose dark or follow the device, and English or हिन्दी, in Settings. Messages from the server stay in English for now.
 - **Accessible.** Keyboard-only use (skip link, focus kept inside dialogs and returned after), screen reader labels, at least 4.5:1 contrast in both themes, reduced motion respected, and automated axe-core checks in the browser tests.
 
 ## Security
@@ -144,7 +144,7 @@ The schema is in `backend/src/main/resources/db/migration/`.
 8. **Live updates carry no data.** An event says only which table changed; the browser refetches through the normal API. That keeps one permission check in one place, and a dropped event costs nothing because the next fetch is complete anyway.
 9. **Scanning only suggests.** OCR is never trusted to save anything. It fills the form, highlights that it did, and the person saves. The parser prefers "Grand total" over "Sub total", reads both 12/11/2026 and 12-Nov-26, and ignores tax, change and savings lines.
 10. **Recurring expenses** are created by an hourly job that claims due rows with `FOR UPDATE SKIP LOCKED`, so running several app instances won't create duplicates.
-11. **A look with a point of view.** Ink black and warm paper, one lavender for actions, mint for money coming back and coral for money owed, a bookish serif for headings beside the system sans, one 12px corner everywhere, and flat colours with no gradients or glass. The home page shows a real screenshot of the app, a hand-drawn underline and one small icon set drawn for it, and the copy talks about rent, Goa trips and the chai fund. Fonts are system fonts, because the CSP allows no font hosts.
+11. **A look with a point of view.** Beige paper and near-black ink, with black blocks for contrast (the side menu, the balance card, the buttons), green for money coming back and rust for money owed, a bookish serif for headings beside the system sans, one 12px corner everywhere, and flat colours with no gradients or glass. Dark mode is a matching charcoal with beige type. The home page shows a real screenshot of the app, a hand-drawn underline and one small icon set drawn for it, and the copy talks about rent, Goa trips and the chai fund. Fonts are system fonts, because the CSP allows no font hosts.
 
 ## Interview talking points
 

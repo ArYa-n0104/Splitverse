@@ -122,23 +122,23 @@ const IconLock = () => <Ico><rect x="5" y="10" width="14" height="10" rx="2" /><
 
 export function PlateArt() {
   // One receipt, cut into four even shares that go to four people. Drawn for Splitmint.
-  const people: [number, number, string][] = [[60, 70, '#b9a8ff'], [300, 70, '#6fdcb0'], [60, 230, '#ff9a85'], [300, 230, '#f0b84a']];
+  const people: [number, number, string][] = [[60, 70, '#d6a77a'], [300, 70, '#86d0a3'], [60, 230, '#f0a185'], [300, 230, '#e6dac4']];
   return (
     <svg className="plate" viewBox="0 0 360 300" role="img" aria-label="A bill split into four equal shares">
-      <rect x="10" y="10" width="340" height="280" rx="40" fill="#1b1a18" stroke="#2b2a27" strokeWidth="2" />
+      <rect x="10" y="10" width="340" height="280" rx="40" fill="#2b2824" stroke="#3a3630" strokeWidth="2" />
       {people.map(([x, y], i) => (
-        <path key={`l${i}`} d={`M180 150L${x} ${y}`} stroke="#8a74e8" strokeWidth="4" strokeDasharray="2 10" strokeLinecap="round" />
+        <path key={`l${i}`} d={`M180 150L${x} ${y}`} stroke="#a89a82" strokeWidth="4" strokeDasharray="2 10" strokeLinecap="round" />
       ))}
-      <path d="M130 70h100v150l-10 8-10-8-10 8-10-8-10 8-10-8-10 8-10-8-10 8-10-8z" fill="#f7f5f0" />
+      <path d="M130 70h100v150l-10 8-10-8-10 8-10-8-10 8-10-8-10 8-10-8-10 8-10-8z" fill="#efe8db" />
       <rect x="146" y="90" width="68" height="8" rx="4" fill="#dcd7cc" />
       <rect x="146" y="110" width="50" height="8" rx="4" fill="#dcd7cc" />
       <rect x="146" y="130" width="58" height="8" rx="4" fill="#dcd7cc" />
-      <path d="M154 182h52" stroke="#8a74e8" strokeWidth="6" strokeLinecap="round" />
-      <circle cx="180" cy="164" r="6" fill="#8a74e8" />
-      <circle cx="180" cy="200" r="6" fill="#8a74e8" />
+      <path d="M154 182h52" stroke="#a89a82" strokeWidth="6" strokeLinecap="round" />
+      <circle cx="180" cy="164" r="6" fill="#a89a82" />
+      <circle cx="180" cy="200" r="6" fill="#a89a82" />
       {people.map(([x, y, c], i) => (
         <g key={`p${i}`}>
-          <circle cx={x} cy={y} r="30" fill="#2b2a27" />
+          <circle cx={x} cy={y} r="30" fill="#3a3630" />
           <circle cx={x} cy={y} r="18" fill={c} />
         </g>
       ))}

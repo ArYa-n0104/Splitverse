@@ -4,12 +4,12 @@ import { useCurrencies } from '../lib/hooks';
 import { t } from '../lib/i18n';
 
 export function Logo({ size = 34 }: { size?: number }) {
-  // A coin cut into two halves that sit slightly apart, on a lavender tile: drawn for Splitmint.
+  // A coin cut into two halves that sit slightly apart, on a black tile: drawn for Splitmint.
   return (
     <svg viewBox="0 0 64 64" width={size} height={size} aria-hidden="true">
-      <rect width="64" height="64" rx="12" fill="#b9a8ff" />
-      <path d="M29 13a19 19 0 0 0 0 38z" fill="#121110" transform="translate(-1 1)" />
-      <path d="M35 13a19 19 0 0 1 0 38z" fill="#f7f5f0" transform="translate(1 -1)" />
+      <rect width="64" height="64" rx="12" fill="#1c1a16" stroke="#3a3630" strokeWidth="2" />
+      <path d="M29 13a19 19 0 0 0 0 38z" fill="#efe8db" transform="translate(-1 1)" />
+      <path d="M35 13a19 19 0 0 1 0 38z" fill="#d6a77a" transform="translate(1 -1)" />
     </svg>
   );
 }
@@ -139,7 +139,7 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
       <svg viewBox="0 0 64 64" aria-hidden="true">
         <ellipse className="empty-shadow" cx="32" cy="40" rx="26" ry="10" />
         <ellipse className="empty-plate" cx="32" cy="37" rx="18" ry="6" strokeWidth="2" />
-        <path d="M26 24c0-4 4-4 4-8M34 24c0-4 4-4 4-8" stroke="#8a74e8" strokeWidth="3" fill="none" strokeLinecap="round" />
+        <path d="M26 24c0-4 4-4 4-8M34 24c0-4 4-4 4-8" stroke="#a2361c" strokeWidth="3" fill="none" strokeLinecap="round" />
       </svg>
       <h3>{title}</h3>
       {children}

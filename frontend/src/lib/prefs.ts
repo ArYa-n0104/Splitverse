@@ -13,16 +13,16 @@ function load(): Prefs {
   try {
     const p = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Prefs>;
     return {
-      // Dark is the default look; "Match device" and light stay one tap away in Settings.
-      theme: p.theme === 'light' || p.theme === 'system' ? p.theme : 'dark',
+      // Light (beige) is the default look; dark and "Match device" stay one tap away in Settings.
+      theme: p.theme === 'dark' || p.theme === 'system' ? p.theme : 'light',
       lang: p.lang === 'hi' ? 'hi' : 'en',
     };
   } catch {
-    return { theme: 'dark', lang: 'en' };
+    return { theme: 'light', lang: 'en' };
   }
 }
 
-let state: Prefs = typeof localStorage === 'undefined' ? { theme: 'dark', lang: 'en' } : load();
+let state: Prefs = typeof localStorage === 'undefined' ? { theme: 'light', lang: 'en' } : load();
 
 export function getPrefs(): Prefs {
   return state;
@@ -59,7 +59,7 @@ export function apply() {
   root.dataset.theme = isDark ? 'dark' : 'light';
   root.style.colorScheme = isDark ? 'dark' : 'light';
   root.lang = state.lang;
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', isDark ? '#0c0c0b' : '#121110');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', isDark ? '#1b1a17' : '#1c1a16');
 }
 
 dark?.addEventListener('change', () => {
