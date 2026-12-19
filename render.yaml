@@ -37,3 +37,7 @@ services:
       # Vercel as SPLITMINT_PROXY_SECRET so each visitor keeps their own rate limit. Harmless otherwise.
       - key: PROXY_SECRET
         generateValue: true
+      # Your own email, after you've signed up and confirmed it, to open the admin pages (DEPLOY-RENDER.md,
+      # "Admin pages"). Several emails can be separated by commas. Left empty, nobody is an admin.
+      - key: ADMIN_EMAILS
+        sync: false

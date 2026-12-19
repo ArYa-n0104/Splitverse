@@ -18,6 +18,7 @@ import ActivityPage from './pages/Activity';
 import SearchPage from './pages/Search';
 import SettingsPage from './pages/Settings';
 import InsightsPage from './pages/Insights';
+import AdminPage from './pages/Admin';
 
 export default function App() {
   const me = useMe();
@@ -54,6 +55,7 @@ export default function App() {
           <Route path="/search" element={<SearchPage me={user} />} />
           <Route path="/insights" element={<InsightsPage me={user} />} />
           <Route path="/settings" element={<SettingsPage me={user} />} />
+          <Route path="/admin" element={<AdminPage />} />
           <Route path="*" element={<div className="empty"><h2>{t('Nothing here')}</h2><p>{t("That page doesn't exist, or you don't have access to it.")}</p></div>} />
         </Route>
       ) : (

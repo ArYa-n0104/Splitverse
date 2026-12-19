@@ -151,7 +151,7 @@ public class AuthService {
             audit.record(u.id(), "LOGIN_PASSWORD_OK_2FA_PENDING", req, null);
             return LoginOutcome.TWO_FACTOR_REQUIRED;
         }
-        complete(u, req, res);
+        complete(u, req, res, false);
         return LoginOutcome.SIGNED_IN;
     }
 
@@ -178,12 +178,12 @@ public class AuthService {
             failed(u, req, "wrong 2FA code");
             throw new ApiException(HttpStatus.UNAUTHORIZED, "invalid_code", "That code didn't work. Check your authenticator app and try again.");
         }
-        complete(u, req, res);
+        complete(u, req, res, true);
     }
 
-    private void complete(User u, HttpServletRequest req, HttpServletResponse res) {
+    private void complete(User u, HttpServletRequest req, HttpServletResponse res, boolean passedSecondFactor) {
         users.clearFailedLogins(u.id());
-        sessions.signIn(new AuthUser(u.id(), u.email()), req, res);
+        sessions.signIn(new AuthUser(u.id(), u.email()), req, res, passedSecondFactor);
         audit.record(u.id(), "LOGIN_SUCCESS", req, null);
         // Opportunistic re-hash if we ever raise the Argon2 cost or move algorithms.
     }

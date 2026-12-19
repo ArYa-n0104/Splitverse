@@ -51,6 +51,7 @@ services:
       # The app sits behind Caddy: trust its X-Forwarded-* headers and only send cookies over HTTPS.
       SECURE_COOKIES: "true"
       FORWARD_HEADERS: native
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
       REDIS_URL: redis://cache:6379
       S3_BUCKET: splitmint-receipts
       S3_ENDPOINT: http://s3:8333

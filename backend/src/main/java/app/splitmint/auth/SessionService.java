@@ -25,6 +25,8 @@ import org.springframework.stereotype.Service;
 @Service
 public class SessionService {
     public static final String ATTR_IP = "splitmint.ip", ATTR_UA = "splitmint.ua", ATTR_SINCE = "splitmint.since";
+    /** Set only when this sign-in passed a two-step code, which the admin pages require. */
+    public static final String ATTR_MFA = "splitmint.mfa";
 
     private final SecurityContextRepository contextRepo = new HttpSessionSecurityContextRepository();
     private final FindByIndexNameSessionRepository<? extends Session> sessions;
@@ -36,6 +38,10 @@ public class SessionService {
     public record SessionInfo(String id, String ip, String userAgent, Instant signedInAt, Instant lastSeenAt, boolean current) {}
 
     public void signIn(AuthUser user, HttpServletRequest req, HttpServletResponse res) {
+        signIn(user, req, res, false);
+    }
+
+    public void signIn(AuthUser user, HttpServletRequest req, HttpServletResponse res, boolean passedSecondFactor) {
         HttpSession session = req.getSession(true);
         req.changeSessionId();   // a fresh id on every sign-in defeats session fixation
         session = req.getSession(false);
@@ -48,6 +54,14 @@ public class SessionService {
         session.setAttribute(ATTR_IP, ClientInfo.ip(req));
         session.setAttribute(ATTR_UA, ClientInfo.userAgent(req));
         session.setAttribute(ATTR_SINCE, Instant.now());
+        if (passedSecondFactor) session.setAttribute(ATTR_MFA, Boolean.TRUE);
+        else session.removeAttribute(ATTR_MFA);
+    }
+
+    /** True when the current session's sign-in included a two-step code. */
+    public static boolean passedSecondFactor(HttpServletRequest req) {
+        HttpSession s = req.getSession(false);
+        return s != null && Boolean.TRUE.equals(s.getAttribute(ATTR_MFA));
     }
 
     public void signOut(HttpServletRequest req) {

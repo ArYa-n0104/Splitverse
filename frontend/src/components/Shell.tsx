@@ -60,6 +60,7 @@ export default function Shell({ me }: { me: Me }) {
           <div className="ellipsis">{me.displayName}</div>
           <div className="row gap-top">
             <NavLink to="/settings" className="nav" onClick={close}>{t('Settings')}</NavLink>
+            {me.admin && <NavLink to="/admin" className="nav" onClick={close}>{t('Admin')}</NavLink>}
             <button className="linkbtn" onClick={signOut}>{t('Sign out')}</button>
           </div>
         </div>

@@ -6,3 +6,5 @@ services:
     environment:
       SPLITMINT_RATE_LIMIT_AUTH_PER_MINUTE: "200"
       SPLITMINT_RATE_LIMIT_API_PER_MINUTE: "5000"
+      # One admin for the admin-page test; it needs a fresh database each run, as the other tests do.
+      ADMIN_EMAILS: "admin.e2e@example.com"

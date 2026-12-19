@@ -26,7 +26,7 @@ The name joins *split* with *mint* (fresh, and a nod to money being minted): a w
 | ![Edit waiting for approval, with history](docs/screenshots/19-edit-waiting-for-approval.png) | ![Import from Splitwise](docs/screenshots/18-import-from-splitwise.png) |
 | ![Dark mode](docs/screenshots/20-dark-mode.png) | ![Hindi](docs/screenshots/21-hindi.png) |
 
-More in [`docs/screenshots`](docs/screenshots) (full home page, home page on a phone, sign-up, expense detail with comments, settle up, activity, table budget, mobile).
+More in [`docs/screenshots`](docs/screenshots) (admin page, full home page, home page on a phone, sign-up, expense detail with comments, settle up, activity, table budget, mobile).
 
 ---
 
@@ -61,6 +61,7 @@ Added in round four:
 - **Import from Splitwise.** Upload the CSV that Splitwise's "Export as spreadsheet" gives you. Splitmint shows a preview, checks the file's totals line against the rows, asks you to match each name to a person at the table, and only then imports. The same file can't be imported twice.
 - **Install it like an app, and add expenses offline.** It's a Progressive Web App. Without a connection you can still open it, see your last balances and add expenses; they wait on the device and are sent when you're back online, each with its own idempotency key so a retry can never create a duplicate.
 - **Beige by default, a charcoal dark mode, and Hindi.** The app opens in beige; choose dark or follow the device, and English or हिन्दी, in Settings. Messages from the server stay in English for now.
+- **Admin pages, without a peek at anyone's money.** An account becomes an admin only when its email is in `ADMIN_EMAILS` on the server, and only after two-step sign-in. Admins see counts (accounts, sign-ups, active people, tables, expenses), look up an account by exact email to lock, unlock or resend its confirmation, and read the security log. They can't see expenses, amounts, balances, receipts or UPI IDs, and every admin action is itself logged.
 - **Accessible.** Keyboard-only use (skip link, focus kept inside dialogs and returned after), screen reader labels, at least 4.5:1 contrast in both themes, reduced motion respected, and automated axe-core checks in the browser tests.
 
 ## Security
@@ -221,6 +222,7 @@ All set by environment variable (see `.env.example` and `backend/src/main/resour
 | `MAIL_HOST`, `MAIL_PORT`, `MAIL_USER`, `MAIL_PASSWORD`, `MAIL_FROM` | SMTP |
 | `SECURE_COOKIES` | `true` behind HTTPS (adds `Secure` and the `__Host-` prefix) |
 | `FORWARD_HEADERS` | `native` behind a reverse proxy, so the real client IP is used for rate limits and the audit log |
+| `ADMIN_EMAILS` | Comma-separated emails of confirmed accounts that may open `/admin`. Two-step sign-in must be on, and the session must have used it. Empty means no admins; there are no built-in admin accounts. |
 | `PROXY_SECRET` | Only with the page on Vercel: at least 24 random characters, the same as `SPLITMINT_PROXY_SECRET` in Vercel. Requests carrying it may name the visitor's address in `X-Vercel-Forwarded-For`. Empty turns this off. |
 | `UPLOAD_DIR` | Where receipts are stored when no S3 bucket is set |
 | `RECEIPT_STORAGE` | `auto` (S3 if `S3_BUCKET` is set, else `UPLOAD_DIR`), `file`, `s3` or `database` (inside Postgres; the `lite` default) |
@@ -273,17 +275,18 @@ The Redis and S3 tests run when those are available: `REDIS_TEST_URL` (default `
 | `LiteProfileApiTest` (real HTTP + Postgres) | 2 | The `lite` profile: receipts stored in Postgres and shrunk to 1600 pixels, refused with a clear message past the space cap, and the keep-alive address answers without a session |
 | `TrustedProxyFilterTest` | 2 | The visitor's address is used only with the right secret, a valid address and a secret of 24 characters or more |
 | `ProxySecretApiTest` (real HTTP + Postgres) | 1 | Behind Vercel each visitor keeps their own rate limit, and a wrong secret can't be used to dodge it |
+| `AdminApiTest` (real HTTP + Postgres) | 4 | Only listed accounts with two-step sign-in get in (others get a 404); an admin can't open anyone's table, expense, receipt, CSV or pay link, and the admin pages return no amounts or UPI IDs; locking signs the person out and unlocking lets them back in, both logged; a resent confirmation keeps the password the person chose and the old link stops working |
 | `money.test.ts` (Vitest) | 5 | Exact money parsing and the client-side split preview |
 | `itemsplit.test.ts` (Vitest) | 3 | Tax and tip shared in proportion, never a paisa lost or invented, discounts |
 | `quickadd.test.ts` (Vitest) | 5 | The plain-words parser: amounts, currencies, who paid, dates, names it doesn't know |
 | `wake.test.ts` (Vitest) | 5 | The "Waking up the server…" note shows only for a slow first request or after a quiet spell, never for a slow scan on an awake server; the wake-up ping never throws |
 | `i18n.test.ts` (Vitest) | 2 | Every Hindi sentence keeps the English sentence's {placeholders}; language switching and fallback |
 | `scripts/smoke.py` | 19 checks | End-to-end run against a live server: sign-up through settle-up and export |
-| `e2e/` (Playwright, Chromium) | 17 | Sign-up from the email link and a percent split, UPI QR and link then "I've paid" and the receiver confirming, scanning a bill, live updates, reminders, insights, phone layout, plain-words entry and a budget warning, "Why?", edit approval with history, Splitwise import (and a second import refused), adding an expense offline and it arriving once, keyboard-only use, axe-core accessibility checks of five screens in light, dark and Hindi, and of the home page, sign-in and sign-up |
+| `e2e/` (Playwright, Chromium) | 18 | Sign-up from the email link and a percent split, UPI QR and link then "I've paid" and the receiver confirming, scanning a bill, live updates, reminders, insights, phone layout, plain-words entry and a budget warning, "Why?", edit approval with history, Splitwise import (and a second import refused), adding an expense offline and it arriving once, keyboard-only use, axe-core accessibility checks of five screens in light, dark and Hindi, and of the home page, sign-in and sign-up, plus an admin signing in with a two-step code, finding an account and locking and unlocking it, with an axe check of the admin page |
 | `scripts/check-prod.sh` | 10 checks | The production stack: HTTPS, http→https redirect, security headers, only Caddy reachable from outside, the database unreachable even from Caddy, sign-up confirmed through the mail log, live updates through Caddy, Secure cookies, a backup that `pg_restore` can read |
 | `scripts/check-lite.sh` | 7 checks | The Render setup under 512 MB, no swap and a tenth of a CPU: start-up time, keep-alive address, sign-up through the log, a receipt stored in Postgres and shrunk, a bill scanned, peak memory, no idle database connections, and keep-alive visits that never touch the database |
 
-Totals: 76 server tests, 20 web unit tests, 17 browser tests, 10 production checks, 7 lite checks.
+Totals: 80 server tests, 20 web unit tests, 18 browser tests, 10 production checks, 7 lite checks.
 
 CI is described in `.github/workflows/ci.yml` (tests with Postgres, Redis and Tesseract, build, `npm audit`, Docker build). A second job builds the image on a native arm64 runner, the same kind of processor as Oracle's free server, starts the production stack and runs `scripts/check-prod.sh` against it. A third runs `scripts/check-lite.sh` with Render's free-plan limits. All three run on every push to GitHub.
 

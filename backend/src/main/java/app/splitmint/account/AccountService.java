@@ -1,5 +1,6 @@
 package app.splitmint.account;
 
+import app.splitmint.admin.AdminGuard;
 import app.splitmint.auth.MailService;
 import app.splitmint.auth.RecoveryCodes;
 import app.splitmint.auth.SessionService;
@@ -34,9 +35,12 @@ public class AccountService {
     private final SessionService sessions;
     private final AuditService audit;
     private final MailService mail;
+    private final AdminGuard adminGuard;
 
     public AccountService(UserRepository users, PasswordEncoder encoder, PasswordPolicy policy, CryptoBox crypto,
-                          RecoveryCodes recoveryCodes, SessionService sessions, AuditService audit, MailService mail) {
+                          RecoveryCodes recoveryCodes, SessionService sessions, AuditService audit, MailService mail,
+                          AdminGuard adminGuard) {
+        this.adminGuard = adminGuard;
         this.users = users;
         this.encoder = encoder;
         this.policy = policy;
@@ -48,14 +52,14 @@ public class AccountService {
     }
 
     public record Me(UUID id, String email, String displayName, String defaultCurrency, boolean twoFactorEnabled,
-                     int recoveryCodesLeft, String upiId, boolean reminderEmails) {}
+                     int recoveryCodesLeft, String upiId, boolean reminderEmails, boolean admin) {}
     public record TotpSetup(String secret, String otpauthUri) {}
 
     public Me me(UUID id) {
         User u = users.require(id);
         var prefs = users.prefs(id);
         return new Me(u.id(), u.email(), u.displayName(), u.defaultCurrency(), u.totpEnabled(),
-                u.totpEnabled() ? recoveryCodes.remaining(id) : 0, prefs.upiId(), prefs.reminderEmails());
+                u.totpEnabled() ? recoveryCodes.remaining(id) : 0, prefs.upiId(), prefs.reminderEmails(), adminGuard.isAdmin(u));
     }
 
     public Me updateProfile(UUID id, String displayName, String currency, Boolean reminderEmails) {

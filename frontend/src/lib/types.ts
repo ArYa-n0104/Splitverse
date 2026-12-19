@@ -2,7 +2,7 @@ export type UUID = string;
 export interface UserSummary { id: UUID; displayName: string; email: string; invited: boolean; hasUpi?: boolean }
 export interface Amount { currency: string; amount: number }
 export interface Me { id: UUID; email: string; displayName: string; defaultCurrency: string; twoFactorEnabled: boolean; recoveryCodesLeft: number;
-  upiId: string | null; reminderEmails: boolean }
+  upiId: string | null; reminderEmails: boolean; admin?: boolean }
 export interface Person { user: UserSummary; friend: boolean; balance: Amount[] }
 export interface Dashboard { totals: { currency: string; owedToMe: number; iOwe: number }[]; people: Person[] }
 export interface Currency { code: string; name: string; digits: number }

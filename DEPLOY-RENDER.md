@@ -74,6 +74,22 @@ Brevo's free plan sends up to 300 emails a day without a card. With it, sign-up 
 
 5. Choose **Save, rebuild and deploy**. After it restarts, sign up with a second email address to check that the email arrives. If it doesn't, check Brevo's **Transactional > Logs** page and the Render log.
 
+## Admin pages (optional)
+
+Splitmint has no built-in admin account and no admin password. You make your own account an admin by putting its email on a list on Render.
+
+1. Make your account as in Step 3, and confirm its email.
+2. Sign in, open **Settings** and turn on **two-step sign-in** with an authenticator app. Keep the recovery codes somewhere safe. The admin pages don't open without it.
+3. In Render, open your service, then **Environment**. Set `ADMIN_EMAILS` to your email, for example `you@example.com`, and choose **Save Changes**. Render restarts the site. For more than one admin, separate the emails with commas.
+4. On Splitmint, sign out and sign in again with your two-step code. An **Admin** link appears next to Settings.
+
+On the admin pages you can:
+- see how many accounts, sign-ups, active people, tables and expenses there are, with no amounts
+- look up an account by its exact email, then lock it (this signs the person out everywhere), unlock it, or send a fresh confirmation email
+- read the security log of sign-ins and changes, filtered by event or email
+
+Admins can't see anyone's expenses, amounts, balances, receipts or UPI IDs, and being an admin doesn't open any table. Every look-up and action you take is written to the security log under your email. To remove an admin, take their email off `ADMIN_EMAILS` and save.
+
 ## Faster page with Vercel (optional)
 
 Render serves both the page and the server unless you add this. With Vercel, the page (the screens, scripts and pictures) comes from Vercel, which opens fast from anywhere and never sleeps, and the server stays on Render. Your data and accounts don't move.
@@ -151,6 +167,7 @@ Open each table in Splitmint and use **Export CSV** now and then.
 | The Vercel page opens, but every action says it could not reach Splitmint | Check `SPLITMINT_API_URL` in Vercel: it must start with `https://` and have no `/` at the end. Then choose **Redeploy**. |
 | The Vercel page shows "Waking up the server…" for more than 2 minutes | Open the Render address directly to see whether the server is up, and check Render's **Logs** tab. |
 | Email links open the Render address instead of the Vercel one | Set `APP_BASE_URL` on Render to the Vercel address. |
+| No **Admin** link, or the admin page asks for another step | Check that `ADMIN_EMAILS` has exactly the email you sign in with, that two-step sign-in is on in **Settings**, and that you signed out and in again with your code after turning it on. |
 | Neon says the compute-hour limit was reached | The database pauses until next month. Check that no other app uses the same Neon project, and that nothing else (like a monitor) visits pages other than `/actuator/health/liveness`. |
 
 ## What's switched on in the light setup
