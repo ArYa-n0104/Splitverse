@@ -14,7 +14,7 @@ export const TOUR_STEPS = [
   'Share a join link as a QR code or on WhatsApp.',
 ];
 
-/** A button that opens the 90-second tour video. No autoplay, and the video only downloads once it's opened. */
+/** A button that opens the 90-second tour video. It never plays by itself, so sound only starts when someone presses play. */
 export function TourButton({ label, className = 'btn ghost' }: { label: string; className?: string }) {
   const [open, setOpen] = useState(false);
   return (
@@ -32,15 +32,15 @@ function TourDialog({ onClose }: { onClose: () => void }) {
   return (
     <Modal title={t('How Splitmint works, in 90 seconds')} onClose={onClose}>
       <div className="tour">
-        {/* Captions are part of the picture; the text track repeats them for players that read captions aloud. */}
+        {/* Step titles are part of the picture; the captions track has every spoken word, for watching without sound. */}
         <video controls preload="metadata" playsInline poster="/tour/poster.jpg" width="1280" height="720"
-          aria-label={t('A 90-second tour of Splitmint with on-screen captions and no sound')}>
+          aria-label={t('A 90-second tour of Splitmint, with a spoken guide and captions')}>
           <source src="/tour/splitmint-tour.mp4" type="video/mp4" />
           <source src="/tour/splitmint-tour.webm" type="video/webm" />
           <track kind="captions" src="/tour/splitmint-tour.vtt" srcLang="en" label="English" />
           <p>{t('Your browser can\'t play this video.')} <a href="/tour/splitmint-tour.mp4">{t('Download it')}</a></p>
         </video>
-        <p className="muted small">{t('No sound. Each step has a caption on screen, recorded from the app with made-up people and money.')}</p>
+        <p className="muted small">{t('With a spoken guide. Turn on captions (CC) to read along. Recorded from the app with made-up people and money.')}</p>
         <details>
           <summary>{t('What the video shows')}</summary>
           <ol className="small">{TOUR_STEPS.map((s) => <li key={s}>{t(s)}</li>)}</ol>

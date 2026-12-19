@@ -342,5 +342,5 @@ export const HI: Record<string, string> = {
   "Watch the 90-second tour": "90 सेकंड का टूर देखें",
   "How Splitmint works, in 90 seconds": "Splitmint कैसे काम करता है, 90 सेकंड में",
   "What the video shows": "वीडियो में क्या दिखाया गया है",
-  "No sound. Each step has a caption on screen, recorded from the app with made-up people and money.": "आवाज़ नहीं है। हर कदम पर स्क्रीन पर लिखा हुआ है। इसे ऐप से नकली लोगों और पैसों के साथ रिकॉर्ड किया गया है।"
+  "With a spoken guide. Turn on captions (CC) to read along. Recorded from the app with made-up people and money.": "साथ में अंग्रेज़ी में बोलकर समझाया गया है। साथ में पढ़ने के लिए कैप्शन (CC) चालू करें। इसे ऐप से नकली लोगों और पैसों के साथ रिकॉर्ड किया गया है।"
 };
