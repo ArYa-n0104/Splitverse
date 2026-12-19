@@ -32,7 +32,7 @@ The name joins *split* with *mint* (fresh, and a nod to money being minted): a w
 
 | | |
 |---|---|
-| ![Trip mode: paying in baht, saved in rupees](docs/screenshots/23-trip-mode-rate.png) | ![A join link with a QR code and WhatsApp sharing](docs/screenshots/25-join-link.png) |
+| ![Trip mode: paying in baht, saved in rupees](docs/screenshots/25-trip-mode-rate.png) | ![A join link with a QR code and WhatsApp sharing](docs/screenshots/27-join-link.png) |
 
 More in [`docs/screenshots`](docs/screenshots) (admin page, full home page, home page on a phone, sign-up, expense detail with comments, settle up, activity, table budget, mobile).
 

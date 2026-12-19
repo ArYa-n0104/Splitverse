@@ -1,4 +1,4 @@
-// The screenshots for the demo, trip mode, join links and the monthly email switch (22 to 27).
+// The screenshots for the demo, trip mode, join links and the monthly email switch (24 to 29).
 // Usage (inside the Playwright image): node screenshots-more.mjs http://localhost:8080 /tmp/demo.json /out
 import { chromium } from 'playwright';
 import fs from 'node:fs';
@@ -38,12 +38,12 @@ await form.getByLabel('Currency').selectOption('THB');
 await form.getByLabel('Amount', { exact: true }).first().fill('1850');
 await form.getByLabel('1 THB in INR').fill('2.4567');
 await form.getByTestId('fx-box').scrollIntoViewIfNeeded();
-await shot(p, '23-trip-mode-rate');
+await shot(p, '25-trip-mode-rate');
 await form.getByRole('button', { name: 'Save' }).click();
 await form.waitFor({ state: 'hidden' });
 await p.getByText('Dinner in Bangkok').first().click();
 await p.getByText(/Paid as/).waitFor();
-await shot(p, '24-trip-mode-expense');
+await shot(p, '26-trip-mode-expense');
 await call(p, 'PATCH', `/api/groups/${demo.goa}`, { tripMode: false });
 
 // Join link
@@ -52,7 +52,7 @@ await p.getByRole('tab', { name: 'People' }).click();
 await p.getByRole('button', { name: 'Make a join link' }).click();
 await p.getByRole('img', { name: /QR code for the join link/ }).waitFor();
 await p.getByRole('img', { name: /QR code for the join link/ }).scrollIntoViewIfNeeded();
-await shot(p, '25-join-link');
+await shot(p, '27-join-link');
 const url = await p.getByRole('textbox', { name: 'Join link' }).inputValue();
 
 const ph = await newPage(390, 760);
@@ -70,16 +70,16 @@ await ph.request.get(base + '/api/auth/csrf');
 await call(ph, 'POST', '/api/auth/login', { email, password: demo.password });
 await ph.goto(base + new URL(url).pathname);
 await ph.getByRole('button', { name: 'Join the table' }).waitFor();
-await shot(ph, '26-join-page-phone');
+await shot(ph, '28-join-page-phone');
 
 // Monthly summary switch
 await p.goto(`${base}/settings`);
 await p.getByText('Send me the monthly summary').scrollIntoViewIfNeeded();
-await shot(p, '27-settings-emails');
+await shot(p, '29-settings-emails');
 
 const a = await newPage();
 await a.goto(base + '/');
-await shot(a, '22-try-the-demo');
+await shot(a, '24-try-the-demo');
 
 await browser.close();
 if (errors.length) { console.error(errors.join('\n')); process.exit(1); }
